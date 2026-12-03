@@ -1,13 +1,16 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Eye, EyeOff, User, Lock, ExternalLink, Loader2, AlertCircle, RefreshCw } from 'lucide-react';
+import { Eye, EyeOff, User, Lock, Loader2, AlertCircle } from 'lucide-react';
 import axios from 'axios';
 import { useAuth } from '../../context/AuthContext';
+import Cloudflare from '../../components/Cloudflare';
 import './Login.css';
+
+const TURNSTILE_SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY;
 
 const Login = () => {
   const navigate = useNavigate();
-  const { login, API_URL } = useAuth(); // Usamos AuthContext si está disponible
+  const { login, API_URL } = useAuth();
 
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -15,43 +18,34 @@ const Login = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
 
-  // Estados para Captcha Matemático
-  const [captchaChallenge, setCaptchaChallenge] = useState({ num1: 0, num2: 0 });
-  const [captchaUserAnswer, setCaptchaUserAnswer] = useState('');
+  // Estados para Cloudflare Turnstile
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [resetKey, setResetKey] = useState(0);
 
-  const generateCaptcha = () => {
-    const num1 = Math.floor(Math.random() * 9) + 1;
-    const num2 = Math.floor(Math.random() * 9) + 1;
-    setCaptchaChallenge({ num1, num2 });
-    setCaptchaUserAnswer('');
+  const resetCaptcha = () => {
+    setTurnstileToken('');
+    setResetKey((prev) => prev + 1);
   };
-
-  useEffect(() => {
-    generateCaptcha();
-  }, []);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setIsLoading(true);
     setError('');
 
-    // Validación del Captcha
-    const correctAnswer = captchaChallenge.num1 + captchaChallenge.num2;
-    if (parseInt(captchaUserAnswer, 10) !== correctAnswer) {
-      setError('El resultado del captcha es incorrecto.');
-      setIsLoading(false);
-      generateCaptcha();
+    if (!turnstileToken) {
+      setError('Completá la verificación de seguridad de Cloudflare.');
       return;
     }
 
+    setIsLoading(true);
+
     try {
-      // Normalización de la URL de la API
       const baseUrl = API_URL || import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
       const endpoint = baseUrl.endsWith('/api') ? `${baseUrl}/auth/login` : `${baseUrl}/api/auth/login`;
 
       const respuesta = await axios.post(endpoint, {
         identifier,
-        password
+        password,
+        turnstileToken
       });
 
       const { token, user, permisos, entornos } = respuesta.data;
@@ -76,11 +70,11 @@ const Login = () => {
       navigate('/dashboard');
     } catch (err) {
       setError(
-        err.response?.data?.message || 
-        err.response?.data?.error || 
+        err.response?.data?.message ||
+        err.response?.data?.error ||
         'Error de conexión con el servidor.'
       );
-      generateCaptcha();
+      resetCaptcha();
     } finally {
       setIsLoading(false);
     }
@@ -88,11 +82,11 @@ const Login = () => {
 
   return (
     <div className="login-split-container">
-      
+
       {/* SECCIÓN IZQUIERDA: PANEL OPERATIVO (FORMULARIO) */}
       <section className="login-form-side">
         <div className="login-inner-box">
-          
+
           {/* Cabecera */}
           <header className="login-header-minimal">
             <div className="login-brand-group">
@@ -113,7 +107,7 @@ const Login = () => {
 
           {/* Formulario de Login */}
           <form onSubmit={handleSubmit} className="login-form-wrapper">
-            
+
             {/* Campo Identificador */}
             <div className="form-field-group">
               <label htmlFor="usuario-identifier">Usuario / Correo / DNI</label>
@@ -162,31 +156,19 @@ const Login = () => {
               </div>
             </div>
 
-            {/* Captcha Matemático */}
+            {/* Verificación Cloudflare Turnstile */}
             <div className="form-field-group">
               <label>Verificación de Seguridad</label>
-              <div className="captcha-minimal-row">
-                <div className="captcha-challenge-box">
-                  <span>{captchaChallenge.num1} + {captchaChallenge.num2} =</span>
-                  <button 
-                    type="button" 
-                    className="btn-refresh-captcha" 
-                    onClick={generateCaptcha}
-                    disabled={isLoading}
-                  >
-                    <RefreshCw size={14} />
-                  </button>
-                </div>
-                <input
-                  type="number"
-                  required
-                  disabled={isLoading}
-                  className="captcha-input-field"
-                  placeholder="Resultado"
-                  value={captchaUserAnswer}
-                  onChange={(e) => setCaptchaUserAnswer(e.target.value)}
-                />
-              </div>
+              <Cloudflare
+                siteKey={TURNSTILE_SITE_KEY}
+                onVerify={setTurnstileToken}
+                onExpire={() => setTurnstileToken('')}
+                onError={() => {
+                  setTurnstileToken('');
+                  setError('No se pudo cargar la verificación de Cloudflare. Revisá el dominio o la clave.');
+                }}
+                resetKey={resetKey}
+              />
             </div>
 
             <div className="meta-options-row">
@@ -195,10 +177,10 @@ const Login = () => {
               </a>
             </div>
 
-            <button 
-              type="submit" 
-              className="btn-submit-modern" 
-              disabled={isLoading || !identifier || !password || !captchaUserAnswer}
+            <button
+              type="submit"
+              className="btn-submit-modern"
+              disabled={isLoading || !identifier || !password || !turnstileToken}
             >
               {isLoading ? (
                 <>
@@ -214,15 +196,12 @@ const Login = () => {
           <div className="ui-divider-text">O</div>
 
           {/* Botón UNNE --ACTIVAR CUANDO TENGAMOS SAML IMPLEMENTADO
-          
-           <button type="button" className="btn-alternative-unne" disabled={isLoading}>
+          <button type="button" className="btn-alternative-unne" disabled={isLoading}>
             <img src="/logo-unne.png" alt="UNNE" style={{ height: '16px', objectFit: 'contain' }} />
             <span>Ingresar con Entorno UNNE</span>
             <ExternalLink size={14} style={{ marginLeft: 'auto', opacity: 0.6 }} />
           </button>
-          
           */}
-         
 
           <footer className="login-footer-minimal">
             &copy; {new Date().getFullYear()} TUPI &mdash; Rectorado UNNE

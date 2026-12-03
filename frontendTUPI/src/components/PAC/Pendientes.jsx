@@ -1,15 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
-import { 
-  Eye, 
-  Search, 
-  UserCheck, 
-  Loader2, 
-  User, 
-  Building2, 
-  Calendar, 
-  FileSpreadsheet, 
-  ShieldCheck, 
+import {
+  Eye,
+  Search,
+  UserCheck,
+  Loader2,
+  User,
+  Building2,
+  Calendar,
+  FileSpreadsheet,
+  ShieldCheck,
   Layers,
   MessageSquare,
   FileText,
@@ -22,9 +22,16 @@ import './Pendientes.css';
 const Pendientes = () => {
   const { fetchAuth, token, user } = useAuth();
 
-  const usuarioLogueado = user || JSON.parse(localStorage.getItem('tupi_user')) || JSON.parse(localStorage.getItem('usuario')) || {};
+  const usuarioLogueado =
+    user ||
+    JSON.parse(localStorage.getItem('tupi_user')) ||
+    JSON.parse(localStorage.getItem('usuario')) ||
+    {};
   const esAutorizanteUoc = parseInt(usuarioLogueado?.tipo_usuario_id, 10) === 3;
-  const esAdminGeneral = parseInt(usuarioLogueado?.tipo_usuario_id, 10) === 1 || parseInt(usuarioLogueado?.tipo_usuario_id, 10) === 2 || usuarioLogueado?.rol?.toLowerCase().includes('admin');
+  const esAdminGeneral =
+    parseInt(usuarioLogueado?.tipo_usuario_id, 10) === 1 ||
+    parseInt(usuarioLogueado?.tipo_usuario_id, 10) === 2 ||
+    usuarioLogueado?.rol?.toLowerCase().includes('admin');
 
   const [solicitudes, setSolicitudes] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -55,14 +62,81 @@ const Pendientes = () => {
   };
 
   useEffect(() => {
-    const currentToken = token || localStorage.getItem('tupi_token') || localStorage.getItem('token');
+    const currentToken =
+      token || localStorage.getItem('tupi_token') || localStorage.getItem('token');
     if (currentToken) {
       cargarPendientes();
     }
   }, [token]);
 
+  /**
+   * Pregunta si se desea generar en versión Final o Borrador (con marca de agua).
+   * Si el usuario hace clic afuera, toca ESC o pulsa Cancelar, retorna null y NO descarga nada.
+   */
+  const solicitarVersionReporte = async (titulo, sugerenciaBorrador = false) => {
+    const defaultVersion = sugerenciaBorrador ? 'borrador' : 'final';
+
+    const result = await Swal.fire({
+      title: titulo,
+      html: `
+        <p style="font-size: 0.92rem; color: #475569; margin-bottom: 12px;">
+          Elegí en qué versión querés generar el archivo:
+        </p>
+        <div style="display: flex; flex-direction: column; gap: 10px; text-align: left; max-width: 340px; margin: 0 auto;">
+          <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 6px;">
+            <input type="radio" name="swal-version-reporte" value="final" ${defaultVersion === 'final' ? 'checked' : ''} />
+            <span><strong>Final</strong> — Versión oficial sin marca de agua</span>
+          </label>
+          <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; padding: 8px 10px; border: 1px solid #fca5a5; border-radius: 6px; background: #fef2f2;">
+            <input type="radio" name="swal-version-reporte" value="borrador" ${defaultVersion === 'borrador' ? 'checked' : ''} />
+            <span><strong style="color: #b91c1c;">Borrador</strong> — Incluye marca de agua "BORRADOR"</span>
+          </label>
+        </div>
+      `,
+      icon: 'question',
+      showCancelButton: true,
+      allowOutsideClick: true,
+      confirmButtonText: 'Descargar',
+      cancelButtonText: 'Cancelar',
+      confirmButtonColor: '#0284c7',
+      cancelButtonColor: '#64748b',
+      preConfirm: () => {
+        const checked = document.querySelector('input[name="swal-version-reporte"]:checked');
+        return checked ? checked.value === 'borrador' : sugerenciaBorrador;
+      }
+    });
+
+    if (!result.isConfirmed) {
+      return null;
+    }
+
+    return Boolean(result.value);
+  };
+
+  /**
+   * Descarga el Blob asegurando que "_BORRADOR" quede ANTES de la extensión (.xlsx / .pdf)
+   */
+  const descargarBlobDesdeRespuesta = async (response, nombreSinExtension, extension, esBorrador) => {
+    if (!response.ok) {
+      throw new Error('Error al generar el archivo.');
+    }
+    const blob = await response.blob();
+    const downloadUrl = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = downloadUrl;
+
+    const extLimpia = extension.replace(/^\./, '');
+    const sufijo = esBorrador ? '_BORRADOR' : '';
+    a.download = `${nombreSinExtension}${sufijo}.${extLimpia}`;
+
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.URL.revokeObjectURL(downloadUrl);
+  };
+
   const handleAprobar = async (solicitudId) => {
-    Swal.fire({
+    const result = await Swal.fire({
       title: '¿Aprobar Solicitud?',
       text: 'La solicitud quedará autorizada y lista para emitir comprobantes.',
       icon: 'question',
@@ -71,11 +145,11 @@ const Pendientes = () => {
       cancelButtonColor: '#64748b',
       confirmButtonText: 'Sí, aprobar',
       cancelButtonText: 'Cancelar'
-    }).then(async (result) => {
-      if (result.isConfirmed) {
-        await procesarDecision(solicitudId, 'APROBADA');
-      }
     });
+
+    if (result.isConfirmed) {
+      await procesarDecision(solicitudId, 'APROBADA');
+    }
   };
 
   const handleRechazar = async (solicitudId, motivo) => {
@@ -94,9 +168,10 @@ const Pendientes = () => {
         Swal.fire({
           icon: 'success',
           title: estado === 'APROBADA' ? 'Solicitud Autorizada' : 'Solicitud Devuelta',
-          text: estado === 'APROBADA' 
-            ? 'Se registró la aprobación con éxito.' 
-            : 'Se devolvió la solicitud al usuario para que pueda realizar las correcciones.',
+          text:
+            estado === 'APROBADA'
+              ? 'Se registró la aprobación con éxito.'
+              : 'Se devolvió la solicitud al usuario para que pueda realizar las correcciones.',
           confirmButtonColor: '#0284c7'
         });
         setSolicitudSeleccionada(null);
@@ -113,49 +188,54 @@ const Pendientes = () => {
     }
   };
 
-  const handleDescargarPDF = async (solicitudId) => {
+  const handleDescargarPDF = async (solicitud) => {
+    const solObj =
+      typeof solicitud === 'object' ? solicitud : solicitudes.find((s) => s.id === solicitud);
+    const solicitudId = solObj?.id || solicitud;
+    const sugiereBorrador = solObj?.estado !== 'APROBADA';
+
+    const esBorrador = await solicitarVersionReporte(
+      `Descargar PDF — Solicitud #${solicitudId}`,
+      sugiereBorrador
+    );
+    if (esBorrador === null) return;
+
     try {
-      const res = await fetchAuth(`/plan-compras/solicitudes/${solicitudId}/pdf`);
-      if (res.ok) {
-        const blob = await res.blob();
-        const url = window.URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `Solicitud_Autorizada_${solicitudId}.pdf`;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        window.URL.revokeObjectURL(url);
-      }
+      const query = `?borrador=${esBorrador}&esBorrador=${esBorrador}`;
+      const res = await fetchAuth(`/plan-compras/solicitudes/${solicitudId}/pdf${query}`);
+      const prefijo = esBorrador ? 'Solicitud' : 'Solicitud_Autorizada';
+      await descargarBlobDesdeRespuesta(res, `${prefijo}_${solicitudId}`, 'pdf', esBorrador);
     } catch (err) {
       Swal.fire('Error', 'Error al descargar el archivo PDF.', 'error');
     }
   };
 
-  const handleDescargarExcel = async (solicitudId) => {
+  const handleDescargarExcel = async (solicitud) => {
+    const solObj =
+      typeof solicitud === 'object' ? solicitud : solicitudes.find((s) => s.id === solicitud);
+    const solicitudId = solObj?.id || solicitud;
+    const sugiereBorrador = solObj?.estado !== 'APROBADA';
+
+    const esBorrador = await solicitarVersionReporte(
+      `Descargar Excel — Solicitud #${solicitudId}`,
+      sugiereBorrador
+    );
+    if (esBorrador === null) return;
+
     try {
-      const res = await fetchAuth(`/plan-compras/solicitudes/${solicitudId}/excel`);
-      if (res.ok) {
-        const blob = await res.blob();
-        const url = window.URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `Solicitud_${solicitudId}.xlsx`;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        window.URL.revokeObjectURL(url);
-      }
+      const query = `?borrador=${esBorrador}&esBorrador=${esBorrador}`;
+      const res = await fetchAuth(`/plan-compras/solicitudes/${solicitudId}/excel${query}`);
+      await descargarBlobDesdeRespuesta(res, `Solicitud_${solicitudId}`, 'xlsx', esBorrador);
     } catch (err) {
       Swal.fire('Error', 'Error al descargar la planilla de Excel.', 'error');
     }
   };
 
-  // 🎯 1. Exportar Consolidado UOC (Seguro con fetchAuth y Blob, detectando la dependencia del usuario)
-  // 🎯 Exportar Consolidado UOC con selección de área precargada por defecto
+  // 🎯 1. Exportar Consolidado UOC con selección de área y versión (Final / Borrador)
   const handleExportarConsolidadoUOC = async (tipoFormato = 'excel') => {
     const depId = usuarioLogueado?.dependencia_id || usuarioLogueado?.dependenciaId || 1;
     const areaUsuarioId = usuarioLogueado?.area_id || '';
+    const tienePendientes = solicitudes.some((s) => s.estado !== 'APROBADA');
 
     try {
       const resAreas = await fetchAuth(`/plan-compras/areas?dependencia_id=${depId}`);
@@ -163,39 +243,60 @@ const Pendientes = () => {
 
       let optionsHtml = '<option value="">-- TODAS LAS ÁREAS DE LA UOC --</option>';
       if (Array.isArray(areasList)) {
-        areasList.forEach(a => {
+        areasList.forEach((a) => {
           const idArea = a.id || a.area_id;
           const esSeleccionado = String(idArea) === String(areaUsuarioId) ? 'selected' : '';
           optionsHtml += `<option value="${idArea}" ${esSeleccionado}>${a.nombre}</option>`;
         });
       }
 
-      const { value: areaSeleccionadaId, dismiss } = await Swal.fire({
+      const result = await Swal.fire({
         title: `Exportar Consolidado UOC (${tipoFormato.toUpperCase()})`,
         html: `
-          <p style="font-size: 0.95rem; color: #475569; margin-bottom: 15px;">
-            UOC Detectada (ID: <b>${depId}</b>). Seleccione el área a exportar (por defecto se sugiere su área actual):
+          <p style="font-size: 0.92rem; color: #475569; margin-bottom: 12px;">
+            UOC Detectada (ID: <b>${depId}</b>). Seleccioná el área y la versión del reporte:
           </p>
-          <select id="swal-select-area" class="swal2-input" style="width: 85%; margin: 0 auto;">
+          <select id="swal-select-area" class="swal2-input" style="width: 85%; margin: 0 auto 14px auto;">
             ${optionsHtml}
           </select>
+          <div style="display: flex; flex-direction: column; gap: 8px; text-align: left; max-width: 340px; margin: 0 auto;">
+            <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 6px;">
+              <input type="radio" name="swal-uoc-version" value="final" ${!tienePendientes ? 'checked' : ''} />
+              <span><strong>Final</strong> — Sin marca de agua</span>
+            </label>
+            <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; padding: 7px 10px; border: 1px solid #fca5a5; border-radius: 6px; background: #fef2f2;">
+              <input type="radio" name="swal-uoc-version" value="borrador" ${tienePendientes ? 'checked' : ''} />
+              <span><strong style="color: #b91c1c;">Borrador</strong> — Con marca de agua "BORRADOR"</span>
+            </label>
+          </div>
         `,
         icon: 'question',
         showCancelButton: true,
-        confirmButtonText: `Sí, descargar ${tipoFormato.toUpperCase()}`,
+        allowOutsideClick: true,
+        confirmButtonText: `Descargar ${tipoFormato.toUpperCase()}`,
         cancelButtonText: 'Cancelar',
         confirmButtonColor: '#0284c7',
         cancelButtonColor: '#64748b',
         preConfirm: () => {
-          return document.getElementById('swal-select-area').value;
+          const areaId = document.getElementById('swal-select-area')?.value || '';
+          const versionChecked = document.querySelector('input[name="swal-uoc-version"]:checked');
+          return {
+            areaSeleccionadaId: areaId,
+            esBorrador: versionChecked ? versionChecked.value === 'borrador' : tienePendientes
+          };
         }
       });
 
-      if (dismiss === Swal.DismissReason.cancel) return;
+      // Si cerró con Cancelar, ESC o clic afuera, NO genera nada
+      if (!result.isConfirmed || !result.value) {
+        return;
+      }
+
+      const { areaSeleccionadaId, esBorrador } = result.value;
 
       Swal.fire({
         title: 'Generando reporte...',
-        html: `Procesando solicitudes de la UOC (${tipoFormato.toUpperCase()})...`,
+        html: `Procesando solicitudes de la UOC (${tipoFormato.toUpperCase()}${esBorrador ? ' - BORRADOR' : ''})...`,
         allowOutsideClick: false,
         didOpen: () => {
           Swal.showLoading();
@@ -203,57 +304,77 @@ const Pendientes = () => {
       });
 
       const endpoint = tipoFormato === 'pdf' ? 'exportar/dependencia/pdf' : 'exportar/dependencia';
-      let urlQuery = `${endpoint}?dependencia_id=${depId}`;
+      const params = new URLSearchParams({
+        dependencia_id: String(depId),
+        borrador: String(esBorrador),
+        esBorrador: String(esBorrador)
+      });
       if (areaSeleccionadaId) {
-        urlQuery += `&area_id=${areaSeleccionadaId}`;
+        params.append('area_id', String(areaSeleccionadaId));
       }
 
-      const response = await fetchAuth(`/plan-compras/${urlQuery}`);
-      if (!response.ok) throw new Error('Error al generar el archivo.');
-
-      const blob = await response.blob();
-      const downloadUrl = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = downloadUrl;
-      a.download = `Consolidado_UOC_${depId}.${tipoFormato === 'pdf' ? 'pdf' : 'xlsx'}`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      window.URL.revokeObjectURL(downloadUrl);
+      const response = await fetchAuth(`/plan-compras/${endpoint}?${params.toString()}`);
+      const ext = tipoFormato === 'pdf' ? 'pdf' : 'xlsx';
+      await descargarBlobDesdeRespuesta(response, `Consolidado_UOC_${depId}`, ext, esBorrador);
 
       Swal.close();
       Swal.fire({
         icon: 'success',
         title: '¡Reporte Generado!',
-        text: `El reporte se descargó correctamente.`,
+        text: `El reporte (${esBorrador ? 'Borrador' : 'Final'}) se descargó correctamente.`,
         timer: 2500,
         showConfirmButton: false
       });
-
     } catch (err) {
       console.error('Error al exportar UOC:', err);
       Swal.fire('Error', 'No se pudo generar el reporte consolidado de la UOC.', 'error');
     }
   };
 
-  // 🎯 2. Exportar Consolidado Universidad (Seguro con fetchAuth y Blob)
+  // 🎯 2. Exportar Consolidado Universidad con selección de versión (Final / Borrador)
   const handleExportarConsolidadoUniversidad = async (tipoFormato = 'excel') => {
+    const tienePendientes = solicitudes.some((s) => s.estado !== 'APROBADA');
+
     const result = await Swal.fire({
-      title: `¿Confirmar descarga global (${tipoFormato.toUpperCase()})?`,
-      text: 'Está a punto de exportar el Plan Anual de Compras consolidado de toda la Universidad (Todas las UOCs aprobadas).',
+      title: `Exportar Consolidado Universidad (${tipoFormato.toUpperCase()})`,
+      html: `
+        <p style="font-size: 0.92rem; color: #475569; margin-bottom: 12px;">
+          Seleccioná la versión del Plan Anual de Compras consolidado de toda la Universidad:
+        </p>
+        <div style="display: flex; flex-direction: column; gap: 10px; text-align: left; max-width: 340px; margin: 0 auto;">
+          <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 6px;">
+            <input type="radio" name="swal-uni-version" value="final" ${!tienePendientes ? 'checked' : ''} />
+            <span><strong>Final</strong> — Versión oficial sin marca de agua</span>
+          </label>
+          <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; padding: 8px 10px; border: 1px solid #fca5a5; border-radius: 6px; background: #fef2f2;">
+            <input type="radio" name="swal-uni-version" value="borrador" ${tienePendientes ? 'checked' : ''} />
+            <span><strong style="color: #b91c1c;">Borrador</strong> — Incluye marca de agua "BORRADOR"</span>
+          </label>
+        </div>
+      `,
       icon: 'warning',
       showCancelButton: true,
-      confirmButtonText: `Sí, exportar ${tipoFormato.toUpperCase()}`,
+      allowOutsideClick: true,
+      confirmButtonText: `Exportar ${tipoFormato.toUpperCase()}`,
       cancelButtonText: 'Cancelar',
       confirmButtonColor: '#0284c7',
-      cancelButtonColor: '#64748b'
+      cancelButtonColor: '#64748b',
+      preConfirm: () => {
+        const checked = document.querySelector('input[name="swal-uni-version"]:checked');
+        return checked ? checked.value === 'borrador' : tienePendientes;
+      }
     });
 
-    if (!result.isConfirmed) return;
+    // Si cerró con Cancelar, ESC o clic afuera, NO genera el reporte
+    if (!result.isConfirmed) {
+      return;
+    }
+
+    const esBorrador = Boolean(result.value);
 
     Swal.fire({
       title: 'Generando consolidado global...',
-      html: `Calculando totales y agrupando por rubro (${tipoFormato.toUpperCase()}) para toda la UNNE.`,
+      html: `Calculando totales y agrupando por inciso (${tipoFormato.toUpperCase()}${esBorrador ? ' - BORRADOR' : ''}) para toda la UNNE.`,
       allowOutsideClick: false,
       didOpen: () => {
         Swal.showLoading();
@@ -262,28 +383,23 @@ const Pendientes = () => {
 
     try {
       const endpoint = tipoFormato === 'pdf' ? 'exportar/universidad/pdf' : 'exportar/universidad';
-      const response = await fetchAuth(`/plan-compras/${endpoint}`);
-      if (!response.ok) throw new Error('Error al generar el consolidado global.');
+      const params = new URLSearchParams({
+        borrador: String(esBorrador),
+        esBorrador: String(esBorrador)
+      });
 
-      const blob = await response.blob();
-      const downloadUrl = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = downloadUrl;
-      a.download = `Consolidado_Universidad.${tipoFormato === 'pdf' ? 'pdf' : 'xlsx'}`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      window.URL.revokeObjectURL(downloadUrl);
+      const response = await fetchAuth(`/plan-compras/${endpoint}?${params.toString()}`);
+      const ext = tipoFormato === 'pdf' ? 'pdf' : 'xlsx';
+      await descargarBlobDesdeRespuesta(response, 'Consolidado_Universidad', ext, esBorrador);
 
       Swal.close();
       Swal.fire({
         icon: 'success',
         title: '¡Descarga Exitosa!',
-        text: `El reporte consolidado general de la Universidad ha sido generado.`,
+        text: `El reporte consolidado general (${esBorrador ? 'Borrador' : 'Final'}) ha sido generado.`,
         timer: 2500,
         showConfirmButton: false
       });
-
     } catch (err) {
       console.error('Error al exportar Universidad:', err);
       Swal.fire('Error', 'Ocurrió un error al generar el consolidado de la universidad.', 'error');
@@ -299,8 +415,8 @@ const Pendientes = () => {
           onVolver={() => setSolicitudSeleccionada(null)}
           onAprobar={handleAprobar}
           onRechazar={handleRechazar}
-          onDescargarPDF={handleDescargarPDF}
-          onDescargarExcel={handleDescargarExcel}
+          onDescargarPDF={() => handleDescargarPDF(solicitudSeleccionada)}
+          onDescargarExcel={() => handleDescargarExcel(solicitudSeleccionada)}
           estaProcesando={procesandoId === solicitudSeleccionada.id}
         />
       </div>
@@ -331,18 +447,18 @@ const Pendientes = () => {
       <div className="pendientes-header d-flex justify-content-between align-items-center flex-wrap gap-3">
         <div>
           <h1 className="pendientes-title">
-            {esAutorizanteUoc 
-              ? 'Autorización de Solicitudes UOC' 
+            {esAutorizanteUoc
+              ? 'Autorización de Solicitudes UOC'
               : 'Gestión de Solicitudes Pendientes'}
           </h1>
           <p className="pendientes-subtitle">
-            {esAutorizanteUoc 
+            {esAutorizanteUoc
               ? `Revisión y aprobación para la UOC: ${usuarioLogueado?.dependencia || usuarioLogueado?.dependencia_nombre || 'Asignada'}`
               : 'Panel de aprobación y revisión administrativa global'}
           </p>
         </div>
 
-        {/* 🎯 BOTONES DE EXPORTACIÓN MASIVA CON MÁRGENES Y OPCIONES UOC / UNIVERSIDAD */}
+        {/* 🎯 BOTONES DE EXPORTACIÓN MASIVA */}
         <div className="d-flex align-items-center gap-3 flex-wrap mt-2 mt-md-0">
           {esAutorizanteUoc && (
             <div className="d-flex align-items-center gap-2 flex-wrap">
@@ -350,7 +466,7 @@ const Pendientes = () => {
                 type="button"
                 className="btn-tupi btn-tupi-excel"
                 onClick={() => handleExportarConsolidadoUOC('excel')}
-                title="Descargar Excel Aprobadas UOC"
+                title="Descargar Excel UOC"
               >
                 <FileSpreadsheet size={15} />
                 <span>Excel UOC</span>
@@ -359,7 +475,7 @@ const Pendientes = () => {
                 type="button"
                 className="btn-tupi btn-tupi-pdf"
                 onClick={() => handleExportarConsolidadoUOC('pdf')}
-                title="Descargar PDF Aprobadas UOC"
+                title="Descargar PDF UOC"
               >
                 <FileText size={15} />
                 <span>PDF UOC</span>
@@ -444,8 +560,8 @@ const Pendientes = () => {
           <div className="text-center py-5 text-muted">
             <UserCheck size={36} className="mb-2 mx-auto text-gray" />
             <p className="small">
-              {esAutorizanteUoc 
-                ? 'No se encontraron solicitudes pendientes en su UOC.' 
+              {esAutorizanteUoc
+                ? 'No se encontraron solicitudes pendientes en su UOC.'
                 : 'No se encontraron solicitudes con el filtro seleccionado.'}
             </p>
           </div>
@@ -453,7 +569,8 @@ const Pendientes = () => {
           <div className="solicitudes-list">
             {pendientesFiltradas.map((sol) => {
               const totalMonto = (sol.renglones || sol.registros || []).reduce(
-                (acc, r) => acc + (parseFloat(r.precio_unitario) * parseInt(r.cantidad, 10) || 0),
+                (acc, r) =>
+                  acc + (parseFloat(r.precio_unitario) * parseInt(r.cantidad, 10) || 0),
                 0
               );
 
@@ -465,7 +582,9 @@ const Pendientes = () => {
                       <strong style={{ fontSize: '1.05rem', color: '#0f172a' }}>
                         Solicitud #{sol.id}
                       </strong>
-                      <span className={`badge-estado ${sol.estado.toLowerCase()}`}>{sol.estado}</span>
+                      <span className={`badge-estado ${sol.estado.toLowerCase()}`}>
+                        {sol.estado}
+                      </span>
                     </div>
 
                     <div className="solicitud-meta-grid">
@@ -510,7 +629,9 @@ const Pendientes = () => {
                           <Calendar size={12} className="inline-icon" /> Fecha
                         </span>
                         <span className="solicitud-meta-value">
-                          {sol.fecha_creacion ? new Date(sol.fecha_creacion).toLocaleDateString('es-AR') : 'N/A'}
+                          {sol.fecha_creacion
+                            ? new Date(sol.fecha_creacion).toLocaleDateString('es-AR')
+                            : 'N/A'}
                         </span>
                       </div>
 
@@ -532,8 +653,8 @@ const Pendientes = () => {
                           </span>
                           <span className="solicitud-meta-value">
                             <span className="autorizante-tag">
-                              {sol.admin_nombre 
-                                ? `${sol.admin_nombre} ${sol.admin_apellido}` 
+                              {sol.admin_nombre
+                                ? `${sol.admin_nombre} ${sol.admin_apellido}`
                                 : `Admin ID: ${sol.usuario_autorizante}`}
                             </span>
                           </span>
@@ -552,29 +673,27 @@ const Pendientes = () => {
                     </div>
 
                     <div className="solicitud-actions-group">
-                      {sol.estado === 'APROBADA' && (
-                        <div className="download-inline-buttons">
-                          <button
-                            type="button"
-                            className="btn-tupi btn-tupi-pdf btn-sm-tupi"
-                            onClick={() => handleDescargarPDF(sol.id)}
-                            title="Descargar comprobante en PDF"
-                          >
-                            <FileText size={13} />
-                            <span>PDF</span>
-                          </button>
+                      <div className="download-inline-buttons">
+                        <button
+                          type="button"
+                          className="btn-tupi btn-tupi-pdf btn-sm-tupi"
+                          onClick={() => handleDescargarPDF(sol)}
+                          title="Descargar comprobante en PDF (Final o Borrador)"
+                        >
+                          <FileText size={13} />
+                          <span>PDF</span>
+                        </button>
 
-                          <button
-                            type="button"
-                            className="btn-tupi btn-tupi-excel btn-sm-tupi"
-                            onClick={() => handleDescargarExcel(sol.id)}
-                            title="Descargar comprobante en Excel"
-                          >
-                            <FileSpreadsheet size={13} />
-                            <span>Excel</span>
-                          </button>
-                        </div>
-                      )}
+                        <button
+                          type="button"
+                          className="btn-tupi btn-tupi-excel btn-sm-tupi"
+                          onClick={() => handleDescargarExcel(sol)}
+                          title="Descargar comprobante en Excel (Final o Borrador)"
+                        >
+                          <FileSpreadsheet size={13} />
+                          <span>Excel</span>
+                        </button>
+                      </div>
 
                       <button
                         type="button"

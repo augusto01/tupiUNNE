@@ -2,6 +2,17 @@ import planComprasRepository from '../repositories/PlanComprasRepository.js';
 import { generarPDFSolicitud, generarPDFConsolidado } from '../services/pdfService.js';
 import { generarExcelSolicitud, generarExcelConsolidado } from '../services/excelService.js';
 
+const resolverEsBorrador = (req, estadoRegistro = '') => {
+  const queryVal = req.query?.borrador ?? req.query?.esBorrador;
+  if (queryVal === 'true' || queryVal === '1' || queryVal === true) {
+    return true;
+  }
+  if (queryVal === 'false' || queryVal === '0' || queryVal === false) {
+    return false;
+  }
+  return String(estadoRegistro || '').toUpperCase() === 'BORRADOR';
+};
+
 // 1. Obtener el estado del Plan Anual
 export const getEstadoPlan = async (req, res) => {
   try {
@@ -206,12 +217,13 @@ export const deleteSolicitud = async (req, res) => {
 // 11 y 12. Descargas Individuales (PDF / Excel)
 export const descargarPDFSolicitud = async (req, res) => {
   const { id } = req.params;
+  const esBorrador = resolverEsBorrador(req);
   try {
     const detalle = await planComprasRepository.findSolicitudConDetalle(id);
-    if (!detalle || detalle.solicitud.estado !== 'APROBADA') {
+    if (!detalle || (!esBorrador && detalle.solicitud.estado !== 'APROBADA')) {
       return res.status(403).json({ error: 'Solicitud no encontrada o no aprobada.' });
     }
-    generarPDFSolicitud(res, detalle.solicitud, detalle.renglones);
+    generarPDFSolicitud(res, detalle.solicitud, detalle.renglones, { esBorrador });
   } catch (error) {
     res.status(500).json({ error: 'Error al generar el PDF.' });
   }
@@ -219,12 +231,13 @@ export const descargarPDFSolicitud = async (req, res) => {
 
 export const descargarExcelSolicitud = async (req, res) => {
   const { id } = req.params;
+  const esBorrador = resolverEsBorrador(req);
   try {
     const detalle = await planComprasRepository.findSolicitudConDetalle(id);
-    if (!detalle || detalle.solicitud.estado !== 'APROBADA') {
+    if (!detalle || (!esBorrador && detalle.solicitud.estado !== 'APROBADA')) {
       return res.status(403).json({ error: 'Solicitud no encontrada o no aprobada.' });
     }
-    await generarExcelSolicitud(res, detalle.solicitud, detalle.renglones);
+    await generarExcelSolicitud(res, detalle.solicitud, detalle.renglones, { esBorrador });
   } catch (error) {
     res.status(500).json({ error: 'Error al generar el Excel.' });
   }
@@ -232,10 +245,16 @@ export const descargarExcelSolicitud = async (req, res) => {
 
 // 13 y 14. Exportaciones Consolidadas (Excel y PDF - UOC y Universidad)
 export const exportarExcelUniversidad = async (req, res) => {
+  const esBorrador = resolverEsBorrador(req);
   try {
     const solicitudes = await planComprasRepository.findAllSolicitudesAprobadasConDetalle(null);
     if (!solicitudes.length) return res.status(404).json({ error: 'No hay solicitudes aprobadas.' });
-    await generarExcelConsolidado(res, solicitudes, 'REPORTE CONSOLIDADO GENERAL DE LA UNIVERSIDAD - PLAN ANUAL DE COMPRAS UNNE');
+    await generarExcelConsolidado(
+      res,
+      solicitudes,
+      'REPORTE CONSOLIDADO GENERAL DE LA UNIVERSIDAD - PLAN ANUAL DE COMPRAS UNNE',
+      { esBorrador }
+    );
   } catch (error) {
     console.error('Error al exportar Excel universidad:', error);
     res.status(500).json({ error: 'Error al generar Excel consolidado de la universidad.' });
@@ -243,6 +262,7 @@ export const exportarExcelUniversidad = async (req, res) => {
 };
 
 export const exportarExcelDependencia = async (req, res) => {
+  const esBorrador = resolverEsBorrador(req);
   try {
     const dependenciaId = req.user?.dependencia_id || req.query.dependencia_id || null;
     if (!dependenciaId) {
@@ -250,7 +270,12 @@ export const exportarExcelDependencia = async (req, res) => {
     }
     const solicitudes = await planComprasRepository.findAllSolicitudesAprobadasConDetalle(dependenciaId);
     if (!solicitudes.length) return res.status(404).json({ error: 'No hay solicitudes aprobadas para esta UOC.' });
-    await generarExcelConsolidado(res, solicitudes, `REPORTE CONSOLIDADO UOC #${dependenciaId} - PLAN ANUAL DE COMPRAS`);
+    await generarExcelConsolidado(
+      res,
+      solicitudes,
+      `REPORTE CONSOLIDADO UOC #${dependenciaId} - PLAN ANUAL DE COMPRAS`,
+      { esBorrador }
+    );
   } catch (error) {
     console.error('Error al exportar Excel dependencia:', error);
     res.status(500).json({ error: 'Error al generar Excel consolidado de la UOC.' });
@@ -258,10 +283,11 @@ export const exportarExcelDependencia = async (req, res) => {
 };
 
 export const exportarPdfUniversidad = async (req, res) => {
+  const esBorrador = resolverEsBorrador(req);
   try {
     const solicitudes = await planComprasRepository.findAllSolicitudesAprobadasConDetalle(null);
     if (!solicitudes.length) return res.status(404).json({ error: 'No hay solicitudes aprobadas.' });
-    generarPDFConsolidado(res, solicitudes);
+    generarPDFConsolidado(res, solicitudes, { esBorrador });
   } catch (error) {
     console.error('Error al exportar PDF universidad:', error);
     res.status(500).json({ error: 'Error al generar PDF consolidado de la universidad.' });
@@ -269,6 +295,7 @@ export const exportarPdfUniversidad = async (req, res) => {
 };
 
 export const exportarPdfDependencia = async (req, res) => {
+  const esBorrador = resolverEsBorrador(req);
   try {
     const dependenciaId = req.user?.dependencia_id || req.query.dependencia_id || null;
     if (!dependenciaId) {
@@ -276,7 +303,7 @@ export const exportarPdfDependencia = async (req, res) => {
     }
     const solicitudes = await planComprasRepository.findAllSolicitudesAprobadasConDetalle(dependenciaId);
     if (!solicitudes.length) return res.status(404).json({ error: 'No hay solicitudes aprobadas para esta UOC.' });
-    generarPDFConsolidado(res, solicitudes);
+    generarPDFConsolidado(res, solicitudes, { esBorrador });
   } catch (error) {
     console.error('Error al exportar PDF dependencia:', error);
     res.status(500).json({ error: 'Error al generar PDF consolidado de la UOC.' });
