@@ -4,6 +4,7 @@ export const useUsuarios = () => {
   const [listaUsuarios, setListaUsuarios] = useState([]);
   const [tiposUsuario, setTiposUsuario] = useState([]); 
   const [dependencias, setDependencias] = useState([]); 
+  const [uocs, setUocs] = useState([]);
   const [loading, setLoading] = useState(false);
   const [errorBackend, setErrorBackend] = useState(null);
 
@@ -57,7 +58,7 @@ export const useUsuarios = () => {
     }
   }, [BASE_URL]);
 
-  // 3. TRAER DEPENDENCIAS DINÁMICAS (UOC)
+  // 3. TRAER DEPENDENCIAS DINÁMICAS
   const cargarDependencias = useCallback(async () => {
     try {
       const response = await fetch(`${BASE_URL}/dependencias`, {
@@ -72,6 +73,26 @@ export const useUsuarios = () => {
       console.error('Error cargando dependencias:', err);
     }
   }, [BASE_URL]);
+
+  // 3B. TRAER UOCS DINÁMICAS (Todas o filtradas por dependencia_id)
+  const cargarUocs = useCallback(async (dependenciaId = null) => {
+    try {
+      const url = dependenciaId 
+        ? `${API_URL}/uocs?dependencia_id=${dependenciaId}` 
+        : `${API_URL}/uocs`;
+
+      const response = await fetch(url, {
+        method: 'GET',
+        headers: getAuthHeaders()
+      });
+      if (!response.ok) throw new Error('No se pudieron obtener las UOCs de la UNNE.');
+      
+      const data = await response.json();
+      setUocs(data);
+    } catch (err) {
+      console.error('Error cargando UOCs:', err);
+    }
+  }, [API_URL]);
 
   // 4. PROCESAR ALTA O MODIFICACIÓN CON REFRESO AUTOMÁTICO EN TIEMPO REAL
   const guardarUsuario = async (formData, idUsuarioEditar = null) => {
@@ -138,11 +159,13 @@ export const useUsuarios = () => {
     listaUsuarios,
     tiposUsuario,
     dependencias,
+    uocs,
     loading,
     errorBackend,
     cargarUsuarios,
     cargarTiposUsuario,
     cargarDependencias,
+    cargarUocs,
     guardarUsuario,
     toggleBajaLogica
   };

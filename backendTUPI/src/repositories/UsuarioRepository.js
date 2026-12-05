@@ -16,11 +16,14 @@ class UsuarioRepository {
         u.activo,
         u.tipo_usuario_id, 
         u.dependencia_id,
+        uoc.id AS uoc_id,
         tu.nombre AS rol,
-        d.nombre AS dependencia
+        d.nombre AS dependencia,
+        uoc.nombre AS uoc
       FROM usuario u
       LEFT JOIN tipos_usuario tu ON u.tipo_usuario_id = tu.tipos_usuarios_id
       LEFT JOIN dependencias d ON u.dependencia_id = d.dependencia_id
+      LEFT JOIN uoc uoc ON d.dependencia_id = uoc.dependencia_id AND uoc.activo = 1
       ORDER BY u.apellido ASC, u.nombre ASC
     `);
 
@@ -62,11 +65,14 @@ class UsuarioRepository {
         u.activo,
         u.tipo_usuario_id, 
         u.dependencia_id,
+        uoc.id AS uoc_id,
         tu.nombre AS rol,
-        d.nombre AS dependencia
+        d.nombre AS dependencia,
+        uoc.nombre AS uoc
       FROM usuario u
       LEFT JOIN tipos_usuario tu ON u.tipo_usuario_id = tu.tipos_usuarios_id
       LEFT JOIN dependencias d ON u.dependencia_id = d.dependencia_id
+      LEFT JOIN uoc uoc ON d.dependencia_id = uoc.dependencia_id AND uoc.activo = 1
       WHERE u.usuario_id = ?
     `, [id]);
 
@@ -96,14 +102,28 @@ class UsuarioRepository {
     };
   }
 
-  // 3. OBTENER LISTADO DE ROLES Y DEPENDENCIAS
+  // 3. OBTENER LISTADO DE ROLES, DEPENDENCIAS Y UOCS
   async findTiposUsuario() {
     const [rows] = await db.query('SELECT tipos_usuarios_id AS id, nombre, descripcion FROM tipos_usuario');
     return rows;
   }
 
   async findDependencias() {
-    const [rows] = await db.query('SELECT dependencia_id AS id, nombre FROM dependencias');
+    const [rows] = await db.query('SELECT dependencia_id AS id, dependencia_id, nombre FROM dependencias ORDER BY nombre ASC');
+    return rows;
+  }
+
+  async findUocs(dependenciaId = null) {
+    let sql = 'SELECT id, nombre, descripcion, dependencia_id, activo FROM uoc WHERE activo = 1';
+    const params = [];
+
+    if (dependenciaId) {
+      sql += ' AND dependencia_id = ?';
+      params.push(dependenciaId);
+    }
+
+    sql += ' ORDER BY nombre ASC';
+    const [rows] = await db.query(sql, params);
     return rows;
   }
 
@@ -186,15 +206,25 @@ class UsuarioRepository {
     try {
       await connection.beginTransaction();
 
-      const { username, email, nombre, apellido, dni, celular, tipo_usuario_id, dependencia_id } = datosUsuario;
+      const { username, email, password, nombre, apellido, dni, celular, tipo_usuario_id, dependencia_id } = datosUsuario;
 
-      await connection.query(
-        `UPDATE usuario 
-         SET username = ?, email = ?, nombre = ?, apellido = ?, dni = ?, celular = ?, 
-             tipo_usuario_id = ?, dependencia_id = ? 
-         WHERE usuario_id = ?`,
-        [username, email, nombre, apellido, dni, celular || null, tipo_usuario_id, dependencia_id, id]
-      );
+      if (password) {
+        await connection.query(
+          `UPDATE usuario 
+           SET username = ?, email = ?, password = ?, nombre = ?, apellido = ?, dni = ?, celular = ?, 
+               tipo_usuario_id = ?, dependencia_id = ? 
+           WHERE usuario_id = ?`,
+          [username, email, password, nombre, apellido, dni, celular || null, tipo_usuario_id, dependencia_id, id]
+        );
+      } else {
+        await connection.query(
+          `UPDATE usuario 
+           SET username = ?, email = ?, nombre = ?, apellido = ?, dni = ?, celular = ?, 
+               tipo_usuario_id = ?, dependencia_id = ? 
+           WHERE usuario_id = ?`,
+          [username, email, nombre, apellido, dni, celular || null, tipo_usuario_id, dependencia_id, id]
+        );
+      }
 
       if (Array.isArray(permisosSlugs)) {
         await connection.query('DELETE FROM usuario_permiso WHERE usuario_id = ?', [id]);

@@ -41,15 +41,30 @@ export const getRubros = async (req, res) => {
   }
 };
 
-// 2b. Obtener lista de Áreas (filtradas por dependencia si corresponde)
+// 2b. Obtener lista de UOCs (filtradas por dependencia si corresponde)
+export const getUocs = async (req, res) => {
+  try {
+    const usuarioLogueado = req.usuario || req.user || {};
+    const dependenciaId = req.query.dependencia_id || usuarioLogueado.dependencia_id || null;
+    const uocs = await planComprasRepository.getUocs(dependenciaId);
+    return res.json(uocs);
+  } catch (error) {
+    console.error('Error al obtener UOCs:', error);
+    return res.status(500).json({ error: 'Error al obtener la lista de UOC.' });
+  }
+};
+
+// 2c. Obtener lista de Áreas (filtradas por UOC o Dependencia)
 export const getAreas = async (req, res) => {
   try {
-    const dependenciaId = req.user?.dependencia_id || req.query.dependencia_id || null;
-    const areas = await planComprasRepository.getAreas(dependenciaId);
+    const usuarioLogueado = req.usuario || req.user || {};
+    const uocId = req.query.uoc_id || usuarioLogueado.uoc_id || null;
+    const dependenciaId = req.query.dependencia_id || usuarioLogueado.dependencia_id || null;
+    const areas = await planComprasRepository.getAreas({ uocId, dependenciaId });
     return res.json(areas);
   } catch (error) {
-    console.error('Error al obtener áreas por UOC:', error);
-    return res.status(500).json({ error: 'Error al obtener la lista de áreas' });
+    console.error('Error al obtener áreas:', error);
+    return res.status(500).json({ error: 'Error al obtener la lista de áreas.' });
   }
 };
 
@@ -243,7 +258,7 @@ export const descargarExcelSolicitud = async (req, res) => {
   }
 };
 
-// 13 y 14. Exportaciones Consolidadas (Excel y PDF - UOC y Universidad)
+// 13 y 14. Exportaciones Consolidadas (Excel y PDF - UOC/Dependencia y Universidad)
 export const exportarExcelUniversidad = async (req, res) => {
   const esBorrador = resolverEsBorrador(req);
   try {
@@ -264,7 +279,8 @@ export const exportarExcelUniversidad = async (req, res) => {
 export const exportarExcelDependencia = async (req, res) => {
   const esBorrador = resolverEsBorrador(req);
   try {
-    const dependenciaId = req.user?.dependencia_id || req.query.dependencia_id || null;
+    const usuarioLogueado = req.usuario || req.user || {};
+    const dependenciaId = usuarioLogueado.dependencia_id || req.query.dependencia_id || null;
     if (!dependenciaId) {
       return res.status(400).json({ error: 'No se especificó la dependencia o UOC.' });
     }
@@ -297,7 +313,8 @@ export const exportarPdfUniversidad = async (req, res) => {
 export const exportarPdfDependencia = async (req, res) => {
   const esBorrador = resolverEsBorrador(req);
   try {
-    const dependenciaId = req.user?.dependencia_id || req.query.dependencia_id || null;
+    const usuarioLogueado = req.usuario || req.user || {};
+    const dependenciaId = usuarioLogueado.dependencia_id || req.query.dependencia_id || null;
     if (!dependenciaId) {
       return res.status(400).json({ error: 'No se especificó la dependencia o UOC.' });
     }

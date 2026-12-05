@@ -1,19 +1,28 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { UserPlus, UserCheck, User, IdCard, Phone, Mail, Shield, AlertCircle, Lock } from 'lucide-react';
 import Swal from 'sweetalert2';
 import './UsuariosCRUD.css';
 
-const FormularioUsuario = ({ userToEdit, listaUsuarios = [], tiposUsuario = [], dependencias = [], onSave, onCancel }) => {
+const FormularioUsuario = ({ 
+  userToEdit, 
+  listaUsuarios = [], 
+  tiposUsuario = [], 
+  dependencias = [], 
+  uocs = [], 
+  onSave, 
+  onCancel 
+}) => {
   const [formData, setFormData] = useState({
     username: '',
     email: '',
-    password: '', // 👈 Nuevo campo de contraseña
+    password: '',
     nombre: '',
     apellido: '',
     dni: '',
     celular: '',
     tipo_usuario_id: '', 
-    dependencia_id: ''   
+    dependencia_id: '',
+    uoc_id: ''
   });
 
   // Validaciones de duplicados en tiempo real
@@ -36,7 +45,13 @@ const FormularioUsuario = ({ userToEdit, listaUsuarios = [], tiposUsuario = [], 
       let normalizarDependencia = userToEdit.dependencia_id || userToEdit.id_dependencia || '';
       if (!normalizarDependencia && userToEdit.dependencia && dependencias.length > 0) {
         const encontrada = dependencias.find(d => d.nombre === userToEdit.dependencia);
-        if (encontrada) normalizarDependencia = encontrada.id;
+        if (encontrada) normalizarDependencia = encontrada.dependencia_id ?? encontrada.id;
+      }
+
+      let normalizarUoc = userToEdit.uoc_id || userToEdit.id_uoc || '';
+      if (!normalizarUoc && userToEdit.uoc && uocs.length > 0) {
+        const uocEncontrada = uocs.find(u => u.nombre === userToEdit.uoc);
+        if (uocEncontrada) normalizarUoc = uocEncontrada.id;
       }
 
       setFormData({ 
@@ -49,15 +64,22 @@ const FormularioUsuario = ({ userToEdit, listaUsuarios = [], tiposUsuario = [], 
         dni: userToEdit.dni || '',
         celular: userToEdit.celular || '',
         tipo_usuario_id: normalizarRol ? normalizarRol.toString() : '', 
-        dependencia_id: normalizarDependencia ? normalizarDependencia.toString() : ''
+        dependencia_id: normalizarDependencia ? normalizarDependencia.toString() : '',
+        uoc_id: normalizarUoc ? normalizarUoc.toString() : ''
       });
     } else {
       setFormData({
         username: '', email: '', password: '', nombre: '', apellido: '',
-        dni: '', celular: '', tipo_usuario_id: '', dependencia_id: ''
+        dni: '', celular: '', tipo_usuario_id: '', dependencia_id: '', uoc_id: ''
       });
     }
-  }, [userToEdit, tiposUsuario, dependencias]);
+  }, [userToEdit, tiposUsuario, dependencias, uocs]);
+
+  // Filtra las UOCs que pertenecen a la dependencia seleccionada
+  const uocsFiltradas = useMemo(() => {
+    if (!formData.dependencia_id) return [];
+    return uocs.filter(u => String(u.dependencia_id) === String(formData.dependencia_id));
+  }, [uocs, formData.dependencia_id]);
 
   // Comprobación de duplicados en tiempo real
   useEffect(() => {
@@ -82,6 +104,11 @@ const FormularioUsuario = ({ userToEdit, listaUsuarios = [], tiposUsuario = [], 
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
+    if (name === 'dependencia_id') {
+      // Al cambiar de dependencia se reinicia la UOC seleccionada
+      setFormData(prev => ({ ...prev, dependencia_id: value, uoc_id: '' }));
+      return;
+    }
     setFormData(prev => ({ ...prev, [name]: value }));
   };
 
@@ -117,11 +144,11 @@ const FormularioUsuario = ({ userToEdit, listaUsuarios = [], tiposUsuario = [], 
       return;
     }
 
-    if (!formData.tipo_usuario_id || !formData.dependencia_id) {
+    if (!formData.tipo_usuario_id || !formData.dependencia_id || !formData.uoc_id) {
       Swal.fire({
         icon: 'warning',
         title: 'Atención',
-        text: 'Debe seleccionar un Rol y una Unidad Operativa (UOC) válidos de la UNNE.',
+        text: 'Debe seleccionar un Rol, una Dependencia y una Unidad Operativa (UOC) válidos de la UNNE.',
         confirmButtonColor: '#0284c7'
       });
       return;
@@ -230,28 +257,28 @@ const FormularioUsuario = ({ userToEdit, listaUsuarios = [], tiposUsuario = [], 
             </div>
           </div>
 
-          {/* SECCIÓN 2: ROLES Y UOC */}
+          {/* SECCIÓN 2: ROLES, DEPENDENCIA Y UOC */}
           <div className="form-section-block">
-            <h3><Shield size={16} /> Asignación Institucional (UOC)</h3>
-            <div className={`form-group ${erroresDuplicados.emailExiste ? 'input-error-shake' : ''}`}>
-              <label><Mail size={14} /> Correo Electrónico Oficial *</label>
-              <input 
-                type="email" 
-                name="email" 
-                value={formData.email} 
-                onChange={handleInputChange} 
-                required 
-                placeholder="ejemplo@unne.edu.ar"
-                pattern=".+@unne\.edu\.ar"
-                title="Únicamente se admiten correos institucionales con la extensión @unne.edu.ar"
-                className={erroresDuplicados.emailExiste ? 'input-error-border' : ''}
-              />
-              {erroresDuplicados.emailExiste && (
-                <span className="error-text-msg"><AlertCircle size={12} /> El correo ya existe en el sistema</span>
-              )}
-            </div>
-
+            <h3><Shield size={16} /> Asignación Institucional (Dependencia y UOC)</h3>
             <div className="form-row row-2">
+              <div className={`form-group ${erroresDuplicados.emailExiste ? 'input-error-shake' : ''}`}>
+                <label><Mail size={14} /> Correo Electrónico Oficial *</label>
+                <input 
+                  type="email" 
+                  name="email" 
+                  value={formData.email} 
+                  onChange={handleInputChange} 
+                  required 
+                  placeholder="ejemplo@unne.edu.ar"
+                  pattern=".+@unne\.edu\.ar"
+                  title="Únicamente se admiten correos institucionales con la extensión @unne.edu.ar"
+                  className={erroresDuplicados.emailExiste ? 'input-error-border' : ''}
+                />
+                {erroresDuplicados.emailExiste && (
+                  <span className="error-text-msg"><AlertCircle size={12} /> El correo ya existe en el sistema</span>
+                )}
+              </div>
+
               <div className="form-group">
                 <label>Rol de Sistema *</label>
                 <select 
@@ -268,19 +295,48 @@ const FormularioUsuario = ({ userToEdit, listaUsuarios = [], tiposUsuario = [], 
                   ))}
                 </select>
               </div>
-              
+            </div>
+
+            <div className="form-row row-2">
               <div className="form-group">
-                <label>Unidad Operativa de Contratación (UOC) *</label>
+                <label>Dependencia *</label>
                 <select 
                   name="dependencia_id" 
                   value={formData.dependencia_id} 
                   onChange={handleInputChange} 
                   required
                 >
-                  <option value="">Seleccione UOC / Dependencia...</option>
-                  {dependencias.map(dep => (
-                    <option key={dep.id} value={dep.id.toString()}>
-                      {dep.nombre}
+                  <option value="">Seleccione una Dependencia...</option>
+                  {dependencias.map(dep => {
+                    const depVal = (dep.dependencia_id ?? dep.id).toString();
+                    return (
+                      <option key={depVal} value={depVal}>
+                        {dep.nombre}
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+              
+              <div className="form-group">
+                <label>Unidad Operativa de Contratación (UOC) *</label>
+                <select 
+                  name="uoc_id" 
+                  value={formData.uoc_id} 
+                  onChange={handleInputChange} 
+                  disabled={!formData.dependencia_id}
+                  required
+                >
+                  <option value="">
+                    {!formData.dependencia_id 
+                      ? 'Seleccione primero una Dependencia...' 
+                      : uocsFiltradas.length === 0 
+                        ? 'Sin UOCs disponibles para esta dependencia' 
+                        : 'Seleccione una UOC...'}
+                  </option>
+                  {uocsFiltradas.map(uoc => (
+                    <option key={uoc.id} value={uoc.id.toString()}>
+                      {uoc.nombre}
                     </option>
                   ))}
                 </select>

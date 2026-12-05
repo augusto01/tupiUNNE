@@ -37,13 +37,53 @@ class UsuarioController {
     }
   }
 
+  // 3B. GET /api/uocs (Trae todas o filtradas por ?dependencia_id=...)
+  async listarUocs(req, res) {
+    try {
+      const { dependencia_id } = req.query;
+
+      if (typeof usuarioRepository.findUocs === 'function') {
+        const uocs = await usuarioRepository.findUocs(dependencia_id || null);
+        return res.status(200).json(uocs);
+      }
+
+      // Consulta directa a MySQL usando db si aún no agregaste findUocs al repositorio
+      let sql = 'SELECT id, nombre, descripcion, dependencia_id, activo FROM uoc WHERE activo = 1';
+      const params = [];
+
+      if (dependencia_id) {
+        sql += ' AND dependencia_id = ?';
+        params.push(dependencia_id);
+      }
+
+      sql += ' ORDER BY nombre ASC';
+      const [rows] = await db.query(sql, params);
+      return res.status(200).json(rows);
+    } catch (error) {
+      console.error('❌ Error al listar UOCs:', error);
+      return res.status(500).json({ error: 'Error interno al consultar las UOCs.' });
+    }
+  }
+
   // 4. POST /api/usuarios (Creación con contraseña manual y cuenta activa)
   async crear(req, res) {
     try {
-      const { username, email, password, nombre, apellido, dni, celular, tipo_usuario_id, dependencia_id, permisos } = req.body;
+      const {
+        username,
+        email,
+        password,
+        nombre,
+        apellido,
+        dni,
+        celular,
+        tipo_usuario_id,
+        dependencia_id,
+        uoc_id,
+        permisos
+      } = req.body;
 
       if (!username || !email || !password || !nombre || !apellido || !dni || !tipo_usuario_id || !dependencia_id) {
-        return res.status(400).json({ error: 'Todos los campos marcados con (*) son obligatorios, incluyendo la contraseña.' });
+       return res.status(400).json({ error: 'Todos los campos marcados con (*) son obligatorios, incluyendo Dependencia y contraseña.' });
       }
 
       if (password.length < 8) {
@@ -79,6 +119,7 @@ class UsuarioController {
         celular: celular ? celular.trim() : null,
         tipo_usuario_id,
         dependencia_id,
+        uoc_id,
         reset_password_token: null,
         reset_password_expires: null,
         activo: 1 // Cuenta creada y activada directamente
@@ -96,6 +137,7 @@ class UsuarioController {
         dni,
         tipo_usuario_id,
         dependencia_id,
+        uoc_id,
         activo: true,
         permisos: permisosFinales,
         message: 'Usuario registrado exitosamente.'
@@ -111,7 +153,7 @@ class UsuarioController {
       }
 
       if (error.code === 'ER_NO_REFERENCED_ROW_2' || error.errno === 1452) {
-        return res.status(400).json({ error: 'El Rol o la Dependencia seleccionada no existen.' });
+        return res.status(400).json({ error: 'El Rol, la Dependencia o la UOC seleccionada no existen.' });
       }
 
       return res.status(500).json({ error: 'Error interno del servidor al registrar el usuario.' });
@@ -122,10 +164,22 @@ class UsuarioController {
   async modificar(req, res) {
     try {
       const { id } = req.params;
-      const { username, email, password, nombre, apellido, dni, celular, tipo_usuario_id, dependencia_id, permisos } = req.body;
+      const {
+        username,
+        email,
+        password,
+        nombre,
+        apellido,
+        dni,
+        celular,
+        tipo_usuario_id,
+        dependencia_id,
+        uoc_id,
+        permisos
+      } = req.body;
 
-      if (!username || !email || !nombre || !apellido || !dni || !tipo_usuario_id || !dependencia_id) {
-        return res.status(400).json({ error: 'Faltan campos obligatorios para actualizar el usuario.' });
+      if (!username || !email || !password || !nombre || !apellido || !dni || !tipo_usuario_id || !dependencia_id) {
+       return res.status(400).json({ error: 'Todos los campos marcados con (*) son obligatorios, incluyendo Dependencia y contraseña.' });
       }
 
       const datosUsuario = {
@@ -136,7 +190,8 @@ class UsuarioController {
         dni: dni.trim(),
         celular: celular ? celular.trim() : null,
         tipo_usuario_id,
-        dependencia_id
+        dependencia_id,
+        uoc_id
       };
 
       // Si se ingresó una nueva contraseña, la hasheamos y la incluimos
@@ -159,6 +214,9 @@ class UsuarioController {
       console.error('❌ Error al modificar usuario:', error);
       if (error.code === 'ER_DUP_ENTRY') {
         return res.status(409).json({ error: 'El username, email o DNI ya pertenece a otro usuario.' });
+      }
+      if (error.code === 'ER_NO_REFERENCED_ROW_2' || error.errno === 1452) {
+        return res.status(400).json({ error: 'El Rol, la Dependencia o la UOC seleccionada no existen.' });
       }
       return res.status(500).json({ error: 'Error interno al actualizar el usuario.' });
     }

@@ -3,6 +3,15 @@ import zlib from 'zlib';
 
 const formatCurrency = (val) => parseFloat(val || 0);
 
+const formatUocDependencia = (solicitud) => {
+  const uoc = String(solicitud?.uoc_nombre || '').trim();
+  const dep = String(solicitud?.dependencia_nombre || '').trim();
+  if (uoc && dep && uoc.toLowerCase() !== dep.toLowerCase()) {
+    return `${uoc} — ${dep}`;
+  }
+  return uoc || dep || 'Rectorado';
+};
+
 /**
  * Generador nativo en Node.js (sin canvas) de PNG transparente con texto diagonal "BORRADOR"
  * con opacidad suave para no encandilar ni tapar datos.
@@ -79,7 +88,6 @@ const generarWatermarkPngBuffer = (texto = 'BORRADOR') => {
 
             if (px >= 0 && px < width && py >= 0 && py < height) {
               const idx = (py * width + px) * 4;
-              // Rojo suave / pastel translúcido (~11% de opacidad)
               rgba[idx] = 220;
               rgba[idx + 1] = 88;
               rgba[idx + 2] = 88;
@@ -124,15 +132,11 @@ const aplicarMarcaDeAguaBorrador = (workbook, worksheets, texto = 'BORRADOR') =>
   });
   worksheets.forEach((ws) => {
     ws.addBackgroundImage(imageId);
-    // Color suave gris-rosado en encabezado/pie de impresión
     ws.headerFooter.oddHeader = `&C&KF87171&14 ${texto} — SIN VALIDEZ OFICIAL`;
     ws.headerFooter.oddFooter = `&C&KF87171&11 ${texto}`;
   });
 };
 
-/**
- * Inserta un banner suave en vista Normal de Excel cuando el reporte es BORRADOR.
- */
 const insertarBannerBorrador = (worksheet, lastColLetter) => {
   const bannerRow = worksheet.addRow(['DOCUMENTO EN MODO BORRADOR — SIN VALIDEZ OFICIAL']);
   worksheet.mergeCells(`A${bannerRow.number}:${lastColLetter}${bannerRow.number}`);
@@ -164,7 +168,6 @@ export const generarExcelSolicitud = async (res, solicitud, renglones, opciones 
     aplicarMarcaDeAguaBorrador(workbook, [worksheet], 'BORRADOR');
   }
 
-  // Título Principal
   worksheet.mergeCells('A1:J1');
   const titleCell = worksheet.getCell('A1');
   titleCell.value = esBorrador
@@ -181,10 +184,9 @@ export const generarExcelSolicitud = async (res, solicitud, renglones, opciones 
     insertarBannerBorrador(worksheet, 'J');
   }
 
-  // Bloque de metadatos con fondo amarillo institucional extendido de A hasta J
   const r1 = worksheet.addRow(['N° Solicitud:', solicitud.id, '', '', 'Fecha Emisión:', solicitud.fecha_creacion ? new Date(solicitud.fecha_creacion).toLocaleDateString('es-AR') : 'N/A', '', '', '', '']);
   const r2 = worksheet.addRow(['Solicitante:', `${solicitud.usuario_nombre || ''} ${solicitud.usuario_apellido || ''}`, '', '', 'Convocatoria:', solicitud.nro_convocatoria || 'CDC:2026/01', '', '', '', '']);
-  const r3 = worksheet.addRow(['Área Origen:', solicitud.area_nombre || 'Sin Área Asignada', '', '', 'UOC / Dependencia:', solicitud.dependencia_nombre || 'Rectorado', '', '', '', '']);
+  const r3 = worksheet.addRow(['Área Origen:', solicitud.area_nombre || 'Sin Área Asignada', '', '', 'UOC / Dependencia:', formatUocDependencia(solicitud), '', '', '', '']);
   const r4 = worksheet.addRow(['Autorizado por:', solicitud.admin_nombre ? `${solicitud.admin_nombre} ${solicitud.admin_apellido}` : 'Pendiente / Sistema', '', '', 'Estado:', esBorrador ? `${solicitud.estado} (BORRADOR)` : solicitud.estado, '', '', '', '']);
 
   [r1, r2, r3, r4].forEach((row) => {
@@ -323,9 +325,6 @@ export const generarExcelConsolidado = async (
   const workbook = new ExcelJS.Workbook();
   workbook.creator = 'Sistema TUPI - UNNE';
 
-  // =========================================================================
-  // HOJA 1: POR SOLICITUD (Plan Anual Consolidado)
-  // =========================================================================
   const worksheet = workbook.addWorksheet('Por Solicitud');
 
   worksheet.mergeCells('A1:J1');
@@ -344,7 +343,6 @@ export const generarExcelConsolidado = async (
     insertarBannerBorrador(worksheet, 'J');
   }
 
-  // PANEL DE FILTROS Y SELECCIÓN SUPERIOR CON DROPDOWNS
   const panelTitle = worksheet.addRow(['PANEL DE FILTRADO RÁPIDO Y SELECCIÓN']);
   worksheet.mergeCells(`A${panelTitle.number}:J${panelTitle.number}`);
   panelTitle.getCell(1).font = { bold: true, size: 11, color: { argb: 'FFFFFFFF' } };
@@ -365,23 +363,29 @@ export const generarExcelConsolidado = async (
     }
   });
 
-  worksheet.dataValidations.add('B3', {
-    type: 'list',
-    allowBlank: true,
-    formulae: [`"${listaSolicitudes}"`]
-  });
+  if (listaSolicitudes) {
+    worksheet.dataValidations.add(`A${f2.number}`, {
+      type: 'list',
+      allowBlank: true,
+      formulae: [`"${listaSolicitudes}"`]
+    });
+  }
 
-  worksheet.dataValidations.add('D3', {
-    type: 'list',
-    allowBlank: true,
-    formulae: [`"${listaAreas}"`]
-  });
+  if (listaAreas) {
+    worksheet.dataValidations.add(`C${f2.number}`, {
+      type: 'list',
+      allowBlank: true,
+      formulae: [`"${listaAreas}"`]
+    });
+  }
 
-  worksheet.dataValidations.add('F3', {
-    type: 'list',
-    allowBlank: true,
-    formulae: [`"${listaAutorizantes}"`]
-  });
+  if (listaAutorizantes) {
+    worksheet.dataValidations.add(`E${f2.number}`, {
+      type: 'list',
+      allowBlank: true,
+      formulae: [`"${listaAutorizantes}"`]
+    });
+  }
 
   worksheet.addRow([]);
   worksheet.addRow([]);
@@ -391,7 +395,7 @@ export const generarExcelConsolidado = async (
   solicitudesConDetalle.forEach(({ solicitud, renglones }, solIndex) => {
     const r1 = worksheet.addRow(['N° Solicitud:', solicitud.id, '', '', 'Fecha Emisión:', solicitud.fecha_creacion ? new Date(solicitud.fecha_creacion).toLocaleDateString('es-AR') : 'N/A', '', '', '', '']);
     const r2 = worksheet.addRow(['Solicitante:', `${solicitud.usuario_nombre || ''} ${solicitud.usuario_apellido || ''}`, '', '', 'Convocatoria:', solicitud.nro_convocatoria || 'CDC:2026/01', '', '', '', '']);
-    const r3 = worksheet.addRow(['Área Origen:', solicitud.area_nombre || 'Sin Área Asignada', '', '', 'UOC / Dependencia:', solicitud.dependencia_nombre || 'Rectorado', '', '', '', '']);
+    const r3 = worksheet.addRow(['Área Origen:', solicitud.area_nombre || 'Sin Área Asignada', '', '', 'UOC / Dependencia:', formatUocDependencia(solicitud), '', '', '', '']);
     const r4 = worksheet.addRow(['Autorizado por:', solicitud.admin_nombre ? `${solicitud.admin_nombre} ${solicitud.admin_apellido}` : 'Pendiente / Sistema', '', '', 'Estado:', esBorrador ? `${solicitud.estado} (BORRADOR)` : solicitud.estado, '', '', '', '']);
 
     [r1, r2, r3, r4].forEach((row) => {
@@ -419,7 +423,9 @@ export const generarExcelConsolidado = async (
       cell.alignment = { horizontal: 'center', vertical: 'middle' };
     });
 
-    worksheet.autoFilter = `A${headerRow.number}:J${headerRow.number}`;
+    if (solIndex === 0) {
+      worksheet.autoFilter = `A${headerRow.number}:J${headerRow.number}`;
+    }
 
     const renglonesOrdenados = [...renglones].sort((a, b) => {
       const rubroA = (a.rubro_nombre || a.rubro || 'SIN RUBRO').localeCompare(b.rubro_nombre || b.rubro || 'SIN RUBRO');
@@ -559,7 +565,6 @@ export const generarExcelConsolidado = async (
 
   wsIncisos.autoFilter = `A${headerIncisos.number}:I${headerIncisos.number}`;
 
-  // Agrupamos por Área -> Inciso -> Bien
   const mapaAreas = new Map();
 
   solicitudesConDetalle.forEach(({ solicitud, renglones }) => {
@@ -657,7 +662,7 @@ export const generarExcelConsolidado = async (
       subtotalArea += subtotalInciso;
 
       const subIncisoRow = wsIncisos.addRow([
-        areaNombre, '', '', '', '', `SUBTOTAL ${areaNombre} — INCISO ${inciso}:`, '', '', subtotalInciso,
+        '', '', '', '', '', `SUBTOTAL ${areaNombre} — INCISO ${inciso}:`, '', '', subtotalInciso,
       ]);
       wsIncisos.mergeCells(`F${subIncisoRow.number}:H${subIncisoRow.number}`);
       subIncisoRow.getCell(6).font = { bold: true, color: { argb: 'FF0369A1' } };

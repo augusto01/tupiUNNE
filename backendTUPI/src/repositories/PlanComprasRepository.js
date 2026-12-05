@@ -53,32 +53,34 @@ class PlanComprasRepository {
     return rows;
   }
 
-  // 3b. Obtener áreas únicas por UOC / Dependencia
-  async getAreas(dependenciaId = null) {
-    let query = `
-      SELECT 
-        MIN(a.area_id) AS id, 
-        TRIM(a.nombre) AS nombre, 
-        a.dependencia_id,
-        COALESCE(d.nombre, 'Rectorado') AS dependencia_nombre
+  // 3b. Obtener áreas únicas por UOC / Dependencia (pasando por uoc)
+  async getAreas({ uocId = null, dependenciaId = null } = {}) {
+    let sql = `
+      SELECT
+        a.area_id AS id,
+        a.area_id,
+        a.nombre,
+        a.uoc_id,
+        u.nombre AS uoc_nombre,
+        u.dependencia_id,
+        d.nombre AS dependencia_nombre
       FROM areas a
-      LEFT JOIN dependencias d ON a.dependencia_id = d.dependencia_id
-      WHERE a.nombre IS NOT NULL AND TRIM(a.nombre) != ''
+      INNER JOIN uoc u ON u.id = a.uoc_id
+      INNER JOIN dependencias d ON d.dependencia_id = u.dependencia_id
+      WHERE 1 = 1
     `;
+    const params = [];
 
-    const queryParams = [];
-
-    if (dependenciaId) {
-      query += ` AND a.dependencia_id = ? `;
-      queryParams.push(dependenciaId);
+    if (uocId) {
+      sql += ' AND a.uoc_id = ?';
+      params.push(uocId);
+    } else if (dependenciaId) {
+      sql += ' AND u.dependencia_id = ?';
+      params.push(dependenciaId);
     }
 
-    query += `
-      GROUP BY TRIM(a.nombre), a.dependencia_id, COALESCE(d.nombre, 'Rectorado')
-      ORDER BY TRIM(a.nombre) ASC
-    `;
-
-    const [rows] = await db.query(query, queryParams);
+    sql += ' ORDER BY a.nombre ASC';
+    const [rows] = await db.query(sql, params);
     return rows;
   }
 
@@ -172,13 +174,16 @@ class PlanComprasRepository {
         u.nombre AS usuario_nombre, 
         u.apellido AS usuario_apellido,
         a.nombre AS area_nombre,
+        uc.id AS uoc_id,
+        uc.nombre AS uoc_nombre,
         d.nombre AS dependencia_nombre,
         admin.nombre AS admin_nombre,
         admin.apellido AS admin_apellido
       FROM solicitudes s
       JOIN usuario u ON s.usuario_id = u.usuario_id
       LEFT JOIN areas a ON s.area_id = a.area_id
-      LEFT JOIN dependencias d ON a.dependencia_id = d.dependencia_id OR u.dependencia_id = d.dependencia_id
+      LEFT JOIN uoc uc ON a.uoc_id = uc.id
+      LEFT JOIN dependencias d ON uc.dependencia_id = d.dependencia_id OR u.dependencia_id = d.dependencia_id
       LEFT JOIN usuario admin ON s.usuario_autorizante = admin.usuario_id
       WHERE s.usuario_id = ?
       ORDER BY s.id DESC
@@ -219,6 +224,8 @@ class PlanComprasRepository {
         u.apellido AS usuario_apellido, 
         u.email AS usuario_email,
         a.nombre AS area_nombre,
+        uc.id AS uoc_id,
+        uc.nombre AS uoc_nombre,
         admin.nombre AS admin_nombre,
         admin.apellido AS admin_apellido,
         admin.email AS admin_email,
@@ -226,7 +233,8 @@ class PlanComprasRepository {
       FROM solicitudes s
       JOIN usuario u ON s.usuario_id = u.usuario_id
       LEFT JOIN areas a ON s.area_id = a.area_id
-      LEFT JOIN dependencias d ON a.dependencia_id = d.dependencia_id OR u.dependencia_id = d.dependencia_id
+      LEFT JOIN uoc uc ON a.uoc_id = uc.id
+      LEFT JOIN dependencias d ON uc.dependencia_id = d.dependencia_id OR u.dependencia_id = d.dependencia_id
       LEFT JOIN usuario admin ON s.usuario_autorizante = admin.usuario_id
       ORDER BY s.id DESC
     `;
@@ -249,7 +257,7 @@ class PlanComprasRepository {
     return solicitudes;
   }
 
-  // 8. Obtener solicitudes por UOC / Dependencia
+  // 8. Obtener solicitudes por Dependencia (pasando por UOC)
   async getSolicitudesPorDependencia(dependenciaId) {
     const querySolicitudes = `
       SELECT 
@@ -266,6 +274,8 @@ class PlanComprasRepository {
         u.apellido AS usuario_apellido, 
         u.email AS usuario_email,
         a.nombre AS area_nombre,
+        uc.id AS uoc_id,
+        uc.nombre AS uoc_nombre,
         admin.nombre AS admin_nombre,
         admin.apellido AS admin_apellido,
         admin.email AS admin_email,
@@ -273,9 +283,10 @@ class PlanComprasRepository {
       FROM solicitudes s
       JOIN usuario u ON s.usuario_id = u.usuario_id
       LEFT JOIN areas a ON s.area_id = a.area_id
-      LEFT JOIN dependencias d ON a.dependencia_id = d.dependencia_id OR u.dependencia_id = d.dependencia_id
+      LEFT JOIN uoc uc ON a.uoc_id = uc.id
+      LEFT JOIN dependencias d ON uc.dependencia_id = d.dependencia_id OR u.dependencia_id = d.dependencia_id
       LEFT JOIN usuario admin ON s.usuario_autorizante = admin.usuario_id
-      WHERE u.dependencia_id = ? OR a.dependencia_id = ?
+      WHERE uc.dependencia_id = ? OR u.dependencia_id = ?
       ORDER BY s.id DESC
     `;
 
@@ -385,12 +396,15 @@ class PlanComprasRepository {
         s.id, s.nro_convocatoria, s.observaciones, s.fecha_creacion, s.estado, s.area_id,
         u.nombre AS usuario_nombre, u.apellido AS usuario_apellido, u.email AS usuario_email,
         a.nombre AS area_nombre,
+        uc.id AS uoc_id,
+        uc.nombre AS uoc_nombre,
         admin.nombre AS admin_nombre, admin.apellido AS admin_apellido, admin.email AS admin_email,
         d.nombre AS dependencia_nombre
        FROM solicitudes s
        JOIN usuario u ON s.usuario_id = u.usuario_id
        LEFT JOIN areas a ON s.area_id = a.area_id
-       LEFT JOIN dependencias d ON a.dependencia_id = d.dependencia_id OR u.dependencia_id = d.dependencia_id
+       LEFT JOIN uoc uc ON a.uoc_id = uc.id
+       LEFT JOIN dependencias d ON uc.dependencia_id = d.dependencia_id OR u.dependencia_id = d.dependencia_id
        LEFT JOIN usuario admin ON s.usuario_autorizante = admin.usuario_id
        WHERE s.id = ?`,
       [id]
@@ -424,26 +438,29 @@ class PlanComprasRepository {
     };
   }
 
-  // 🎯 13. Método para exportaciones masivas (Filtrado por UOC o Universidad Completa - Solo Aprobadas)
+  // 🎯 13. Método para exportaciones masivas (Filtrado por Dependencia o Universidad Completa - Solo Aprobadas)
   async findAllSolicitudesAprobadasConDetalle(dependenciaId = null) {
     let querySolicitudes = `
       SELECT 
         s.id, s.nro_convocatoria, s.observaciones, s.fecha_creacion, s.estado, s.area_id,
         u.nombre AS usuario_nombre, u.apellido AS usuario_apellido,
         a.nombre AS area_nombre,
+        uc.id AS uoc_id,
+        uc.nombre AS uoc_nombre,
         d.nombre AS dependencia_nombre,
         admin.nombre AS admin_nombre, admin.apellido AS admin_apellido
       FROM solicitudes s
       JOIN usuario u ON s.usuario_id = u.usuario_id
       LEFT JOIN areas a ON s.area_id = a.area_id
-      LEFT JOIN dependencias d ON a.dependencia_id = d.dependencia_id OR u.dependencia_id = d.dependencia_id
+      LEFT JOIN uoc uc ON a.uoc_id = uc.id
+      LEFT JOIN dependencias d ON uc.dependencia_id = d.dependencia_id OR u.dependencia_id = d.dependencia_id
       LEFT JOIN usuario admin ON s.usuario_autorizante = admin.usuario_id
       WHERE s.estado = 'APROBADA'
     `;
 
     const queryParams = [];
     if (dependenciaId) {
-      querySolicitudes += ` AND (u.dependencia_id = ? OR a.dependencia_id = ?) `;
+      querySolicitudes += ` AND (uc.dependencia_id = ? OR u.dependencia_id = ?) `;
       queryParams.push(dependenciaId, dependenciaId);
     }
 
@@ -470,6 +487,31 @@ class PlanComprasRepository {
     }
 
     return resultadoFinal;
+  }
+
+  // 14. Listar UOCs (todas o filtradas por dependencia)
+  async getUocs(dependenciaId = null) {
+    let sql = `
+      SELECT
+        u.id,
+        u.nombre,
+        u.descripcion,
+        u.dependencia_id,
+        d.nombre AS dependencia_nombre
+      FROM uoc u
+      INNER JOIN dependencias d ON d.dependencia_id = u.dependencia_id
+      WHERE u.activo = 1
+    `;
+    const params = [];
+
+    if (dependenciaId) {
+      sql += ' AND u.dependencia_id = ?';
+      params.push(dependenciaId);
+    }
+
+    sql += ' ORDER BY d.nombre ASC, u.nombre ASC';
+    const [rows] = await db.query(sql, params);
+    return rows;
   }
 }
 

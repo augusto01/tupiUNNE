@@ -5,6 +5,7 @@ import {
   getEstadoPlan, 
   getRubros, 
   getAreas, 
+  getUocs,
   getBienesPorRubro, 
   crearSolicitud, 
   getHistorialSolicitudes, 
@@ -42,6 +43,9 @@ router.post('/solicitudes/:id/evaluar', evaluarSolicitud);
 // --- Exportaciones individuales ---
 router.get('/solicitudes/:id/pdf', descargarPDFSolicitud);
 router.get('/solicitudes/:id/excel', descargarExcelSolicitud);
+
+//uocs
+router.get('/uocs', getUocs);
 
 // --- Rutas de exportación masiva (Utilizan el middleware 'auth' aplicado globalmente arriba) ---
 router.get('/exportar/universidad', exportarExcelUniversidad);

@@ -22,11 +22,13 @@ const UsuariosCRUD = ({ sectionInicial, setSection }) => {
     listaUsuarios, 
     tiposUsuario,
     dependencias,
+    uocs = [],
     loading, 
     errorBackend, 
     cargarUsuarios, 
     cargarTiposUsuario,
     cargarDependencias,
+    cargarUocs,
     guardarUsuario, 
     toggleBajaLogica 
   } = useUsuarios();
@@ -39,7 +41,10 @@ const UsuariosCRUD = ({ sectionInicial, setSection }) => {
     cargarUsuarios();
     cargarTiposUsuario();
     cargarDependencias();
-  }, [cargarUsuarios, cargarTiposUsuario, cargarDependencias]);
+    if (typeof cargarUocs === 'function') {
+      cargarUocs();
+    }
+  }, [cargarUsuarios, cargarTiposUsuario, cargarDependencias, cargarUocs]);
 
   useEffect(() => {
     if (sectionInicial === 'usuarios-ver') {
@@ -70,7 +75,6 @@ const UsuariosCRUD = ({ sectionInicial, setSection }) => {
 
   const handleSaveUser = async (formData, idUsuarioEditar = null) => {
     const idFinal = idUsuarioEditar || editingUser?.id;
-    const esEdicion = !!idFinal;
     
     const payloadCompleto = {
       ...formData,
@@ -99,6 +103,7 @@ const UsuariosCRUD = ({ sectionInicial, setSection }) => {
       celular: editingUser.celular,
       tipo_usuario_id: editingUser.tipo_usuario_id,
       dependencia_id: editingUser.dependencia_id,
+      uoc_id: editingUser.uoc_id,
       permisos: permisosDinamicos
     };
 
@@ -124,7 +129,6 @@ const UsuariosCRUD = ({ sectionInicial, setSection }) => {
     }
   };
 
-  //  Confirmación de Baja Lógica / Reactivación con SweetAlert2 que cubre el 100% de la pantalla
   const handleToggleBaja = (usuario) => {
     const iraAInactivo = usuario.activo;
 
@@ -149,7 +153,6 @@ const UsuariosCRUD = ({ sectionInicial, setSection }) => {
             text: iraAInactivo ? 'El operador fue dado de baja correctamente.' : 'El operador fue reactivado exitosamente.',
             confirmButtonColor: '#0284c7'
           });
-          // 🎯 Sincronización automática de la grilla
           await cargarUsuarios();
         } else {
           Swal.fire({
@@ -172,6 +175,16 @@ const UsuariosCRUD = ({ sectionInicial, setSection }) => {
         <span style={{ marginLeft: '6px' }}>{config.label}</span>
       </span>
     );
+  };
+
+  const obtenerNombreUoc = (usuario) => {
+    if (usuario.uoc) return usuario.uoc;
+    if (usuario.uoc_nombre) return usuario.uoc_nombre;
+    if (usuario.uoc_id && uocs.length > 0) {
+      const encontrada = uocs.find(item => String(item.id) === String(usuario.uoc_id));
+      if (encontrada) return encontrada.nombre;
+    }
+    return 'Sin Asignar';
   };
 
   if (sectionInicial === 'usuarios-crear') {
@@ -209,7 +222,8 @@ const UsuariosCRUD = ({ sectionInicial, setSection }) => {
             userToEdit={editingUser} 
             listaUsuarios={listaUsuarios}
             tiposUsuario={tiposUsuario}   
-            dependencias={dependencias}   
+            dependencias={dependencias}
+            uocs={uocs}
             onSave={handleSaveUser} 
             onCancel={() => {
               setEditingUser(null);
@@ -245,7 +259,7 @@ const UsuariosCRUD = ({ sectionInicial, setSection }) => {
           <h3>Ecosistema de Usuarios</h3>
           <p>
             <FiShield size={14} className="inline-icon" /> 
-            Gestión de usuarios y asignación de Unidades Operativas de Contratación (UOC).
+            Gestión de usuarios y asignación de Dependencias y Unidades Operativas de Contratación (UOC).
           </p>
         </div>
         <button className="btn-success-premium" onClick={() => { setEditingUser(null); setSection('usuarios-crear'); }}>
@@ -265,6 +279,7 @@ const UsuariosCRUD = ({ sectionInicial, setSection }) => {
               <tr>
                 <th>Personal / Email</th>
                 <th>DNI / Celular</th>
+                <th>Dependencia</th>
                 <th>Unidad Operativa (UOC)</th>
                 <th>Rol Asignado</th>
                 <th>Estado</th>
@@ -274,7 +289,7 @@ const UsuariosCRUD = ({ sectionInicial, setSection }) => {
             <tbody>
               {listaUsuarios.length === 0 ? (
                 <tr>
-                  <td colSpan="6" style={{ textAlign: 'center', padding: '2rem', color: 'var(--text-secondary)' }}>
+                  <td colSpan="7" style={{ textAlign: 'center', padding: '2rem', color: 'var(--text-secondary)' }}>
                     No se encontraron registros de usuarios en el sistema.
                   </td>
                 </tr>
@@ -289,8 +304,11 @@ const UsuariosCRUD = ({ sectionInicial, setSection }) => {
                       <div className="user-cell-dni">{u.dni}</div>
                       <div className="user-cell-phone">{u.celular || 'S/D'}</div>
                     </td>
-                    <td className="user-cell-facultad" style={{ maxWidth: '260px', fontSize: '0.85rem' }}>
+                    <td className="user-cell-facultad" style={{ maxWidth: '220px', fontSize: '0.85rem' }}>
                       {u.dependencia || 'Sin Asignar'}
+                    </td>
+                    <td className="user-cell-facultad" style={{ maxWidth: '240px', fontSize: '0.85rem' }}>
+                      {obtenerNombreUoc(u)}
                     </td>
                     <td>
                       {renderRolBadge(u.rol)}
