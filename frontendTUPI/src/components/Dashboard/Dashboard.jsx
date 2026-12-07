@@ -13,8 +13,7 @@ import {
   Clock,
   ListFilter,
   Users,
-  ShieldAlert,
-  Home
+  ShieldAlert
 } from 'lucide-react';
 import UsuariosCRUD from '../Usuarios/UsuariosCRUD'; 
 import { AnalizadorExpediente } from '../Expedientes/AnalizadorExp';
@@ -22,6 +21,7 @@ import PlanComprasABM from '../PAC/PlanComprasABM';
 import Historial from '../PAC/Historial';
 import Pendientes from '../PAC/Pendientes';
 import HomeDashboard from '../../pages/HomeDashboard';
+import Footer from '../Footer/Footer';
 import './Dashboard.css';
 
 const Dashboard = () => {
@@ -162,8 +162,6 @@ const Dashboard = () => {
         </div>
 
         <div className="sidebar-menu-wrapper">
-          
-
           <span className="menu-category">PRINCIPAL</span>
 
           {/* MÓDULO: PLANES DE COMPRAS (PAC) */}
@@ -181,7 +179,6 @@ const Dashboard = () => {
               </button>
               <ul className={`sidebar-submenu ${openDropdowns.compras ? 'open' : ''}`}>
                 <div className="submenu-inner">
-                  {/* Nueva Solicitud */}
                   <li>
                     <a 
                       href="#nueva-compra" 
@@ -197,7 +194,6 @@ const Dashboard = () => {
                     </a>
                   </li>
 
-                  {/* Ver Historial */}
                   <li>
                     <a 
                       href="#historial-compras" 
@@ -213,7 +209,6 @@ const Dashboard = () => {
                     </a>
                   </li>
 
-                  {/* Solicitudes Pendientes */}
                   {esAdministradorOAutorizante && usuario.tipo_usuario_id !== 4 && (
                     <li>
                       <a 
@@ -373,7 +368,7 @@ const Dashboard = () => {
           </div>
         </nav>
 
-        {/* ÁREA DE TRABAJO */}
+        {/* ÁREA DE TRABAJO CON FOOTER AL PIE */}
         <main className="dashboard-content-area">
           <img src="/logo-unne.png" alt="UNNE" className="unne-watermark" />
           
@@ -395,7 +390,6 @@ const Dashboard = () => {
               <Historial />
             )}
 
-            {/* RENDERIZADO PROTEGIDO DEL COMPONENTE PENDIENTES */}
             {currentSection === 'compras-pendientes' && (
               esAdministradorOAutorizante && usuario.tipo_usuario_id !== 4 ? (
                 <Pendientes />
@@ -427,6 +421,10 @@ const Dashboard = () => {
                 <p style={{ color: '#64748b', fontSize: '0.85rem' }}>Módulo de auditoría y controles.</p>
               </div>
             )}
+          </div>
+
+          <div className="dashboard-footer-wrapper">
+            <Footer />
           </div>
         </main>
       </div>

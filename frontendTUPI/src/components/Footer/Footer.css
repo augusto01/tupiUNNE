@@ -1,0 +1,219 @@
+.tupi-footer {
+  background-color: #ffffff;
+  border-top: 1px solid #e2e8f0;
+  color: #475569;
+  font-size: 0.85rem;
+  margin-top: auto;
+  padding: 1.35rem 1.75rem;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.tupi-footer-container {
+  align-items: flex-start;
+  display: grid;
+  gap: 1.75rem;
+  grid-template-columns: minmax(250px, 1.1fr) minmax(280px, 1.3fr) minmax(250px, 1.1fr);
+  margin: 0 auto;
+  max-width: 1400px;
+}
+
+/* --- Columna Izquierda: Logo UNNE, Sistema y Versión --- */
+.tupi-footer-brand {
+  align-items: flex-start;
+  display: flex;
+  gap: 0.9rem;
+}
+
+.tupi-unne-logo {
+  flex-shrink: 0;
+  height: 46px;
+  object-fit: contain;
+  width: auto;
+}
+
+.tupi-footer-brand-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
+}
+
+.tupi-footer-title-row {
+  align-items: center;
+  display: flex;
+  gap: 0.6rem;
+}
+
+.tupi-footer-system {
+  color: #0f172a;
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.tupi-footer-version-badge {
+  background-color: #e0f2fe;
+  border: 1px solid #bae6fd;
+  border-radius: 9999px;
+  color: #0369a1;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.12rem 0.6rem;
+}
+
+.tupi-footer-subtitle {
+  color: #64748b;
+  font-size: 0.8rem;
+  line-height: 1.35;
+  margin: 0;
+}
+
+.tupi-footer-copy {
+  color: #94a3b8;
+  font-size: 0.74rem;
+}
+
+/* --- Columna Central: Soporte amigable --- */
+.tupi-footer-support {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.tupi-footer-section-label {
+  align-items: center;
+  color: #334155;
+  display: flex;
+  font-size: 0.72rem;
+  font-weight: 700;
+  gap: 0.35rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.tupi-footer-helper-text {
+  color: #64748b;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  margin: 0;
+}
+
+.tupi-footer-mail-link {
+  align-items: center;
+  align-self: flex-start;
+  background-color: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  color: #0284c7;
+  display: inline-flex;
+  font-size: 0.8rem;
+  font-weight: 600;
+  gap: 0.45rem;
+  margin-top: 0.15rem;
+  padding: 0.38rem 0.75rem;
+  text-decoration: none;
+  transition: all 0.2s ease;
+}
+
+.tupi-footer-mail-link:hover {
+  background-color: #f0f9ff;
+  border-color: #7dd3fc;
+  color: #0369a1;
+}
+
+/* --- Columna Derecha: Desarrollador y LinkedIn --- */
+.tupi-footer-dev {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.tupi-dev-top-row {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  justify-content: space-between;
+}
+
+.tupi-dev-card {
+  align-items: center;
+  display: flex;
+  gap: 0.6rem;
+}
+
+.tupi-dev-icon-box {
+  align-items: center;
+  background-color: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  color: #334155;
+  display: flex;
+  height: 36px;
+  justify-content: center;
+  width: 36px;
+}
+
+.tupi-dev-info {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.tupi-dev-role {
+  color: #94a3b8;
+  font-size: 0.68rem;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.tupi-dev-name {
+  color: #0f172a;
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.tupi-dev-caption {
+  color: #64748b;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  margin: 0;
+}
+
+.tupi-linkedin-btn {
+  align-items: center;
+  background-color: #0a66c2;
+  border-radius: 8px;
+  color: #ffffff;
+  display: inline-flex;
+  font-size: 0.78rem;
+  font-weight: 600;
+  gap: 0.4rem;
+  padding: 0.42rem 0.8rem;
+  text-decoration: none;
+  transition: background-color 0.2s ease, transform 0.15s ease;
+}
+
+.tupi-linkedin-btn:hover {
+  background-color: #004182;
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+
+.tupi-external-icon {
+  opacity: 0.85;
+}
+
+/* --- Responsivo --- */
+@media (max-width: 1024px) {
+  .tupi-footer-container {
+    grid-template-columns: 1fr;
+    gap: 1.25rem;
+  }
+
+  .tupi-footer-support,
+  .tupi-footer-dev {
+    border-top: 1px solid #f1f5f9;
+    padding-top: 0.9rem;
+  }
+}

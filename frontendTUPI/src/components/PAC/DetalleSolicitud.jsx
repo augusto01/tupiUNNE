@@ -12,7 +12,8 @@ import {
   Layers,
   MessageSquare,
   FileEdit,
-  Loader2
+  Loader2,
+  ShieldCheck
 } from 'lucide-react';
 import './DetalleSolicitud.css';
 import './PlanComprasABM.css';
@@ -38,6 +39,10 @@ const DetalleSolicitud = ({
 
   const esEditable = solicitud.estado === 'BORRADOR' || solicitud.estado === 'RECHAZADA';
   const esAprobada = solicitud.estado === 'APROBADA';
+  const esRechazada = solicitud.estado === 'RECHAZADA';
+  const tieneAutorizante = Boolean(solicitud.admin_nombre || solicitud.usuario_autorizante);
+  const mostrarAutorizante = (esAprobada || esRechazada) && tieneAutorizante;
+
   const mostrarPanelLateral = esModoEvaluacion && solicitud.estado === 'PENDIENTE';
   const isSubmitting = estaProcesando || loadingLocal;
 
@@ -200,7 +205,7 @@ const DetalleSolicitud = ({
               <FileSpreadsheet size={13} className="inline-icon" /> Convocatoria
             </span>
             <span className="solicitud-meta-value">
-              {solicitud.nro_convocatoria || 'CDC:2026/01'}
+              {solicitud.nro_convocatoria || String(solicitud.id).padStart(8, '0')}            
             </span>
           </div>
 
@@ -222,6 +227,22 @@ const DetalleSolicitud = ({
               </span>
               <span className="solicitud-meta-value">
                 {solicitud.observaciones || solicitud.observacion}
+              </span>
+            </div>
+          )}
+
+          {mostrarAutorizante && (
+            <div className="solicitud-meta-item">
+              <span className="solicitud-meta-label">
+                <ShieldCheck size={13} className="inline-icon" />{' '}
+                {esAprobada ? 'Autorizado por' : 'Rechazado por'}
+              </span>
+              <span className="solicitud-meta-value">
+                <span className="autorizante-tag">
+                  {solicitud.admin_nombre
+                    ? `${solicitud.admin_nombre} ${solicitud.admin_apellido}`
+                    : `Admin ID: ${solicitud.usuario_autorizante}`}
+                </span>
               </span>
             </div>
           )}

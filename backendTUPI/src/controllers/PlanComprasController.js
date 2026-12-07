@@ -184,7 +184,12 @@ export const updateSolicitud = async (req, res) => {
     const nroConvocatoriaFinal = nro_convocatoria || 'CDC:2026/01';
 
     await planComprasRepository.updateSolicitud(
-      id, area_id, nroConvocatoriaFinal, nuevoEstado, listaRenglones, observaciones
+      id,
+      area_id || null,
+      nroConvocatoriaFinal,
+      nuevoEstado,
+      listaRenglones,
+      observaciones || null
     );
 
     return res.json({ mensaje: 'Solicitud actualizada exitosamente.', id });
@@ -198,8 +203,11 @@ export const updateSolicitud = async (req, res) => {
 export const evaluarSolicitud = async (req, res) => {
   const { id } = req.params;
   const { estado, motivo_rechazo } = req.body;
-  const adminId = req.usuario?.usuario_id ?? req.usuario?.id ?? req.user?.usuario_id ?? req.user?.id ?? 1;
+  const adminId = req.usuario?.usuario_id ?? req.usuario?.id ?? req.user?.usuario_id ?? req.user?.id;
 
+  if (!adminId) {
+    return res.status(401).json({ error: 'No se pudo identificar al usuario autorizante.' });
+  }
   if (!['APROBADA', 'RECHAZADA'].includes(estado)) {
     return res.status(400).json({ error: 'Estado no válido.' });
   }

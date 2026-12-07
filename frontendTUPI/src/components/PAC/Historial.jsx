@@ -16,8 +16,7 @@ import {
   FileSpreadsheet,
   ShieldCheck,
   Layers,
-  MessageSquare,
-  Download
+  MessageSquare
 } from 'lucide-react';
 import DetalleSolicitud from './DetalleSolicitud';
 import PlanComprasABM from './PlanComprasABM';
@@ -36,7 +35,6 @@ const Historial = () => {
 
   const [isProcessing, setIsProcessing] = useState(false);
   const [processingId, setProcessingId] = useState(null);
-  const [exportingConsolidado, setExportingConsolidado] = useState(null); // 'pdf' | 'excel' | null
 
   const [toast, setToast] = useState({ show: false, message: '', type: 'success' });
 
@@ -142,35 +140,6 @@ const Historial = () => {
     }
   };
 
-  const handleDescargarConsolidado = async (tipo) => {
-    setExportingConsolidado(tipo);
-    try {
-      const endpoint = tipo === 'excel'
-        ? '/plan-compras/solicitudes/exportar/excel-consolidado'
-        : '/plan-compras/solicitudes/exportar/pdf-consolidado';
-
-      const res = await fetchAuth(endpoint);
-      if (res.ok) {
-        const blob = await res.blob();
-        const url = window.URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = tipo === 'excel' ? 'Plan_Anual_Compras_Consolidado.xlsx' : 'Plan_Anual_Compras_Consolidado.pdf';
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        window.URL.revokeObjectURL(url);
-        mostrarPopUp(`Consolidado ${tipo.toUpperCase()} descargado con éxito.`);
-      } else {
-        mostrarPopUp('No se pudo generar el reporte consolidado.', 'error');
-      }
-    } catch (err) {
-      mostrarPopUp('Error de conexión al exportar el consolidado.', 'error');
-    } finally {
-      setExportingConsolidado(null);
-    }
-  };
-
   if (solicitudAEditar) {
     return (
       <PlanComprasABM
@@ -243,7 +212,7 @@ const Historial = () => {
         </div>
       )}
 
-      {/* ENCABEZADO Y ACCIONES DE EXPORTACIÓN CONSOLIDADA */}
+      {/* ENCABEZADO */}
       <div className="historial-header d-flex justify-content-between align-items-center flex-wrap gap-3">
         <div>
           <h1 className="historial-title">Historial de Solicitudes</h1>
@@ -251,9 +220,6 @@ const Historial = () => {
             Consulte el estado, modifique borradores o exporte consolidados presupuestarios.
           </p>
         </div>
-
-        {/* Grupo de Exportación Masiva / Consolidada */}
-        
       </div>
 
       <div className="historial-card mb-4">
@@ -307,6 +273,9 @@ const Historial = () => {
             {solicitudesFiltradas.map((sol) => {
               const esEditable = sol.estado === 'BORRADOR' || sol.estado === 'RECHAZADA';
               const estaProcesandoEsta = isProcessing && processingId === sol.id;
+              const mostrarAutorizante =
+                (sol.estado === 'APROBADA' || sol.estado === 'RECHAZADA') &&
+                Boolean(sol.admin_nombre || sol.usuario_autorizante);
 
               const totalMonto = (sol.renglones || sol.registros || []).reduce(
                 (acc, r) => acc + (parseFloat(r.precio_unitario) * parseInt(r.cantidad, 10) || 0),
@@ -357,7 +326,7 @@ const Historial = () => {
                           <FileSpreadsheet size={12} className="inline-icon" /> Convocatoria
                         </span>
                         <span className="solicitud-meta-value">
-                          {sol.nro_convocatoria || 'CDC:2026/01'}
+                          {sol.nro_convocatoria || String(sol.id).padStart(8, '0')}                        
                         </span>
                       </div>
 
@@ -370,6 +339,22 @@ const Historial = () => {
                         </span>
                       </div>
 
+                      {mostrarAutorizante && (
+                        <div className="solicitud-meta-item">
+                          <span className="solicitud-meta-label">
+                            <ShieldCheck size={12} className="inline-icon" />{' '}
+                            {sol.estado === 'APROBADA' ? 'Autorizado por' : 'Rechazado por'}
+                          </span>
+                          <span className="solicitud-meta-value">
+                            <span className="autorizante-tag">
+                              {sol.admin_nombre
+                                ? `${sol.admin_nombre} ${sol.admin_apellido}`
+                                : `Admin ID: ${sol.usuario_autorizante}`}
+                            </span>
+                          </span>
+                        </div>
+                      )}
+
                       {(sol.observaciones || sol.observacion) && (
                         <div className="solicitud-meta-item">
                           <span className="solicitud-meta-label">
@@ -380,25 +365,10 @@ const Historial = () => {
                           </span>
                         </div>
                       )}
-
-                      {(sol.admin_nombre || sol.usuario_autorizante) && (
-                        <div className="solicitud-meta-item">
-                          <span className="solicitud-meta-label">
-                            <ShieldCheck size={12} className="inline-icon" /> Evaluado por
-                          </span>
-                          <span className="solicitud-meta-value">
-                            <span className="autorizante-tag">
-                              {sol.admin_nombre 
-                                ? `${sol.admin_nombre} ${sol.admin_apellido}` 
-                                : `Admin ID: ${sol.usuario_autorizante}`}
-                            </span>
-                          </span>
-                        </div>
-                      )}
                     </div>
                   </div>
 
-                  {/* PIE DE TARJETA CON MONTO ESTIMADO Y BOTONES DE ACCIÓN */}
+                  {/* PIE DE TARJETA CON MONTO ESTIMADO Y BOTONES */}
                   <div className="solicitud-footer-bar">
                     <div className="solicitud-monto-group">
                       <span className="solicitud-monto-label">Monto Estimado:</span>
@@ -406,73 +376,74 @@ const Historial = () => {
                         ${totalMonto.toLocaleString('es-AR', { minimumFractionDigits: 2 })}
                       </span>
                     </div>
-                      <div className="solicitud-actions-group">
-                        {sol.estado === 'APROBADA' && (
-                          <div className="download-inline-buttons">
-                            <button
-                              type="button"
-                              className="btn-tupi btn-tupi-pdf btn-sm-tupi"
-                              onClick={() => handleDescargarPDF(sol.id)}
-                              title="Descargar comprobante en PDF"
-                            >
-                              <FileText size={13} />
-                              <span>PDF</span>
-                            </button>
 
-                            <button
-                              type="button"
-                              className="btn-tupi btn-tupi-excel btn-sm-tupi"
-                              onClick={() => handleDescargarExcel(sol.id)}
-                              title="Descargar comprobante en Excel"
-                            >
-                              <FileSpreadsheet size={13} />
-                              <span>Excel</span>
-                            </button>
-                          </div>
-                        )}
+                    <div className="solicitud-actions-group">
+                      {sol.estado === 'APROBADA' && (
+                        <div className="download-inline-buttons">
+                          <button
+                            type="button"
+                            className="btn-tupi btn-tupi-pdf btn-sm-tupi"
+                            onClick={() => handleDescargarPDF(sol.id)}
+                            title="Descargar comprobante en PDF"
+                          >
+                            <FileText size={13} />
+                            <span>PDF</span>
+                          </button>
 
-                        {esEditable && (
-                          <>
+                          <button
+                            type="button"
+                            className="btn-tupi btn-tupi-excel btn-sm-tupi"
+                            onClick={() => handleDescargarExcel(sol.id)}
+                            title="Descargar comprobante en Excel"
+                          >
+                            <FileSpreadsheet size={13} />
+                            <span>Excel</span>
+                          </button>
+                        </div>
+                      )}
+
+                      {esEditable && (
+                        <>
+                          <button
+                            type="button"
+                            className="btn-tupi btn-tupi-editar"
+                            disabled={isProcessing}
+                            onClick={() => setSolicitudAEditar(sol)}
+                          >
+                            <FileEdit size={14} />
+                            <span>Editar</span>
+                          </button>
+
+                          {sol.estado === 'BORRADOR' && (
                             <button
                               type="button"
-                              className="btn-tupi btn-tupi-editar"
+                              className="btn-action-icon delete"
                               disabled={isProcessing}
-                              onClick={() => setSolicitudAEditar(sol)}
+                              onClick={(e) => handleDeleteBorrador(sol.id, e)}
+                              title="Eliminar borrador"
                             >
-                              <FileEdit size={14} />
-                              <span>Editar</span>
+                              {estaProcesandoEsta ? (
+                                <Loader2 size={14} className="spinner-rotation" />
+                              ) : (
+                                <>
+                                  <Trash2 size={14} />
+                                  <span>Eliminar</span>
+                                </>
+                              )}
                             </button>
+                          )}
+                        </>
+                      )}
 
-                            {sol.estado === 'BORRADOR' && (
-                              <button
-                                type="button"
-                                className="btn-action-icon delete"
-                                disabled={isProcessing}
-                                onClick={(e) => handleDeleteBorrador(sol.id, e)}
-                                title="Eliminar borrador"
-                              >
-                                {estaProcesandoEsta ? (
-                                  <Loader2 size={14} className="spinner-rotation" />
-                                ) : (
-                                  <>
-                                    <Trash2 size={14} />
-                                    <span>Eliminar</span>
-                                  </>
-                                )}
-                              </button>
-                            )}
-                          </>
-                        )}
-
-                        <button
-                          type="button"
-                          className="btn-tupi btn-tupi-descarga"
-                          onClick={() => setSolicitudAInspeccionar(sol)}
-                        >
-                          <Eye size={14} />
-                          <span>Inspeccionar</span>
-                        </button>
-                      </div>
+                      <button
+                        type="button"
+                        className="btn-tupi btn-tupi-descarga"
+                        onClick={() => setSolicitudAInspeccionar(sol)}
+                      >
+                        <Eye size={14} />
+                        <span>Inspeccionar</span>
+                      </button>
+                    </div>
                   </div>
                 </div>
               );

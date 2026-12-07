@@ -1,5 +1,7 @@
 import db from '../config/db.js';
 
+const formatearCodigoConvocatoria = (id) => String(id).padStart(8, '0');
+
 class PlanComprasRepository {
   // 1. Obtener estado del plan
   async getEstadoPlan() {
@@ -105,20 +107,20 @@ class PlanComprasRepository {
     return bienes;
   }
 
-  // 5. Crear solicitud (Insertando en solicitud_registros e id_solicitud)
+  // 5. Crear solicitud (nro_convocatoria = id incremental con 8 dígitos: 00000001)
+// 5. Crear solicitud (nro_convocatoria = id incremental con 8 dígitos: 00000001)
   async crearSolicitud(paramsObj) {
     const connection = await db.getConnection();
     try {
       await connection.beginTransaction();
 
-      let usuario_id, area_id, nro_convocatoria, observaciones, estado, renglones;
+      let usuario_id, area_id, observaciones, estado, renglones;
 
       if (typeof paramsObj === 'object' && !Array.isArray(paramsObj) && paramsObj.usuario_id) {
-        ({ usuario_id, area_id, nro_convocatoria, observaciones, estado, renglones } = paramsObj);
+        ({ usuario_id, area_id, observaciones, estado, renglones } = paramsObj);
       } else {
         usuario_id = arguments[0];
         area_id = arguments[1];
-        nro_convocatoria = arguments[2];
         estado = arguments[3];
         renglones = arguments[4];
         observaciones = arguments[5] || null;
@@ -126,23 +128,31 @@ class PlanComprasRepository {
 
       const [result] = await connection.query(
         `INSERT INTO solicitudes (usuario_id, area_id, nro_convocatoria, observaciones, fecha_creacion, estado) 
-         VALUES (?, ?, ?, ?, NOW(), ?)`,
-        [usuario_id, area_id || null, nro_convocatoria || 'CDC:2026/01', observaciones || null, estado || 'PENDIENTE']
+         VALUES (?, ?, '00000000', ?, NOW(), ?)`,
+        [usuario_id, area_id || null, observaciones || null, estado || 'PENDIENTE']
       );
 
       const solicitudId = result.insertId;
+      const codigoConvocatoria = formatearCodigoConvocatoria(solicitudId);
+
+      await connection.query(
+        `UPDATE solicitudes SET nro_convocatoria = ? WHERE id = ?`,
+        [codigoConvocatoria, solicitudId]
+      );
+
       const items = renglones || [];
 
       for (const r of items) {
         await connection.query(
-          `INSERT INTO solicitud_registros (id_solicitud, bien_id, cantidad, precio_unitario, observacion)
-           VALUES (?, ?, ?, ?, ?)`,
+          `INSERT INTO solicitud_registros (id_solicitud, bien_id, cantidad, precio_unitario, trimestre, observacion)
+           VALUES (?, ?, ?, ?, ?, ?)`,
           [
             solicitudId,
             parseInt(r.bien_id || r.id, 10),
             parseInt(r.cantidad || r.cantidad_solicitada, 10) || 1,
             parseFloat(r.precio_unitario) || 0,
-            r.observacion || null
+            r.trimestre ? String(r.trimestre).trim() : null,
+            r.observacion ? String(r.observacion).trim() : null
           ]
         );
       }
@@ -164,7 +174,7 @@ class PlanComprasRepository {
         s.id, 
         s.usuario_id, 
         s.area_id,
-        s.nro_convocatoria, 
+        LPAD(s.id, 8, '0') AS nro_convocatoria, 
         s.observaciones,
         s.fecha_creacion, 
         s.estado, 
@@ -183,7 +193,7 @@ class PlanComprasRepository {
       JOIN usuario u ON s.usuario_id = u.usuario_id
       LEFT JOIN areas a ON s.area_id = a.area_id
       LEFT JOIN uoc uc ON a.uoc_id = uc.id
-      LEFT JOIN dependencias d ON uc.dependencia_id = d.dependencia_id OR u.dependencia_id = d.dependencia_id
+      LEFT JOIN dependencias d ON d.dependencia_id = COALESCE(uc.dependencia_id, u.dependencia_id)
       LEFT JOIN usuario admin ON s.usuario_autorizante = admin.usuario_id
       WHERE s.usuario_id = ?
       ORDER BY s.id DESC
@@ -194,7 +204,15 @@ class PlanComprasRepository {
 
     for (let sol of solicitudes) {
       const [registros] = await db.query(
-        `SELECT sr.*, b.descripcion AS bien_descripcion, b.trimestre AS trimestre_base, r.desc AS rubro_nombre
+        `SELECT 
+           sr.*,
+           COALESCE(NULLIF(sr.trimestre, ''), b.trimestre, '1ER TRIMESTRE') AS trimestre,
+           b.descripcion AS bien_descripcion,
+           b.inciso,
+           b.partida_principal,
+           b.partida_parcial,
+           b.trimestre AS trimestre_base,
+           r.desc AS rubro_nombre
          FROM solicitud_registros sr
          LEFT JOIN bienes b ON sr.bien_id = b.bien_id
          LEFT JOIN rubro r ON b.rubro_id = r.rubro_id
@@ -212,7 +230,7 @@ class PlanComprasRepository {
     const querySolicitudes = `
       SELECT 
         s.id, 
-        s.nro_convocatoria, 
+        LPAD(s.id, 8, '0') AS nro_convocatoria, 
         s.area_id,
         s.observaciones,
         s.fecha_creacion, 
@@ -234,7 +252,7 @@ class PlanComprasRepository {
       JOIN usuario u ON s.usuario_id = u.usuario_id
       LEFT JOIN areas a ON s.area_id = a.area_id
       LEFT JOIN uoc uc ON a.uoc_id = uc.id
-      LEFT JOIN dependencias d ON uc.dependencia_id = d.dependencia_id OR u.dependencia_id = d.dependencia_id
+      LEFT JOIN dependencias d ON d.dependencia_id = COALESCE(uc.dependencia_id, u.dependencia_id)
       LEFT JOIN usuario admin ON s.usuario_autorizante = admin.usuario_id
       ORDER BY s.id DESC
     `;
@@ -244,7 +262,15 @@ class PlanComprasRepository {
 
     for (let sol of solicitudes) {
       const [registros] = await db.query(
-        `SELECT sr.*, b.descripcion AS bien_descripcion, b.trimestre AS trimestre_base, r.desc AS rubro_nombre
+        `SELECT 
+           sr.*,
+           COALESCE(NULLIF(sr.trimestre, ''), b.trimestre, '1ER TRIMESTRE') AS trimestre,
+           b.descripcion AS bien_descripcion,
+           b.inciso,
+           b.partida_principal,
+           b.partida_parcial,
+           b.trimestre AS trimestre_base,
+           r.desc AS rubro_nombre
          FROM solicitud_registros sr
          LEFT JOIN bienes b ON sr.bien_id = b.bien_id
          LEFT JOIN rubro r ON b.rubro_id = r.rubro_id
@@ -257,12 +283,12 @@ class PlanComprasRepository {
     return solicitudes;
   }
 
-  // 8. Obtener solicitudes por Dependencia (pasando por UOC)
+  // 8. Obtener solicitudes por Dependencia (pasando por UOC del área origen)
   async getSolicitudesPorDependencia(dependenciaId) {
     const querySolicitudes = `
       SELECT 
         s.id, 
-        s.nro_convocatoria, 
+        LPAD(s.id, 8, '0') AS nro_convocatoria, 
         s.area_id,
         s.observaciones,
         s.fecha_creacion, 
@@ -284,18 +310,26 @@ class PlanComprasRepository {
       JOIN usuario u ON s.usuario_id = u.usuario_id
       LEFT JOIN areas a ON s.area_id = a.area_id
       LEFT JOIN uoc uc ON a.uoc_id = uc.id
-      LEFT JOIN dependencias d ON uc.dependencia_id = d.dependencia_id OR u.dependencia_id = d.dependencia_id
+      LEFT JOIN dependencias d ON d.dependencia_id = COALESCE(uc.dependencia_id, u.dependencia_id)
       LEFT JOIN usuario admin ON s.usuario_autorizante = admin.usuario_id
-      WHERE uc.dependencia_id = ? OR u.dependencia_id = ?
+      WHERE COALESCE(uc.dependencia_id, u.dependencia_id) = ?
       ORDER BY s.id DESC
     `;
 
-    const [solicitudes] = await db.query(querySolicitudes, [dependenciaId, dependenciaId]);
+    const [solicitudes] = await db.query(querySolicitudes, [dependenciaId]);
     if (!solicitudes || solicitudes.length === 0) return [];
 
     for (let sol of solicitudes) {
       const [registros] = await db.query(
-        `SELECT sr.*, b.descripcion AS bien_descripcion, b.trimestre AS trimestre_base, r.desc AS rubro_nombre
+        `SELECT 
+           sr.*,
+           COALESCE(NULLIF(sr.trimestre, ''), b.trimestre, '1ER TRIMESTRE') AS trimestre,
+           b.descripcion AS bien_descripcion,
+           b.inciso,
+           b.partida_principal,
+           b.partida_parcial,
+           b.trimestre AS trimestre_base,
+           r.desc AS rubro_nombre
          FROM solicitud_registros sr
          LEFT JOIN bienes b ON sr.bien_id = b.bien_id
          LEFT JOIN rubro r ON b.rubro_id = r.rubro_id
@@ -308,12 +342,14 @@ class PlanComprasRepository {
     return solicitudes;
   }
 
-  // 9. Actualizar solicitud
-  async updateSolicitud(id, areaId, nroConvocatoriaFinal, nuevoEstado, listaRenglones, observaciones = null) {
+  // 9. Actualizar solicitud (mantiene nro_convocatoria formateado a 8 dígitos)
+  async updateSolicitud(id, areaId, _nroConvocatoriaIgnorado, nuevoEstado, listaRenglones, observaciones = null) {
     const connection = await db.getConnection();
 
     try {
       await connection.beginTransaction();
+
+      const codigoConvocatoria = formatearCodigoConvocatoria(id);
 
       await connection.query(
         `UPDATE solicitudes 
@@ -321,10 +357,11 @@ class PlanComprasRepository {
              nro_convocatoria = ?, 
              observaciones = ?,
              estado = ?, 
+             usuario_autorizante = NULL,
              motivo_rechazo = NULL, 
              fecha_creacion = NOW() 
          WHERE id = ?`,
-        [areaId ?? null, nroConvocatoriaFinal, observaciones ?? null, nuevoEstado, id]
+        [areaId ?? null, codigoConvocatoria, observaciones ?? null, nuevoEstado, id]
       );
 
       await connection.query(
@@ -334,13 +371,14 @@ class PlanComprasRepository {
 
       for (const r of listaRenglones) {
         await connection.query(
-          `INSERT INTO solicitud_registros (id_solicitud, bien_id, cantidad, precio_unitario, observacion) 
-           VALUES (?, ?, ?, ?, ?)`,
+          `INSERT INTO solicitud_registros (id_solicitud, bien_id, cantidad, precio_unitario, trimestre, observacion) 
+           VALUES (?, ?, ?, ?, ?, ?)`,
           [
             id,
             parseInt(r.bien_id || r.id, 10),
             parseInt(r.cantidad || r.cantidad_solicitada, 10) || 1,
             parseFloat(r.precio_unitario) || 0,
+            r.trimestre ? String(r.trimestre).trim() : null,
             r.observacion ? r.observacion.trim() : null
           ]
         );
@@ -389,11 +427,11 @@ class PlanComprasRepository {
     }
   }
 
-  // 12. Obtener detalle de solicitud para reportes individuales
+  // 12. Obtener detalle de solicitud para reportes individuales (PDF / Excel)
   async findSolicitudConDetalle(id) {
     const [solRows] = await db.query(
       `SELECT 
-        s.id, s.nro_convocatoria, s.observaciones, s.fecha_creacion, s.estado, s.area_id,
+        s.id, LPAD(s.id, 8, '0') AS nro_convocatoria, s.observaciones, s.fecha_creacion, s.estado, s.area_id,
         u.nombre AS usuario_nombre, u.apellido AS usuario_apellido, u.email AS usuario_email,
         a.nombre AS area_nombre,
         uc.id AS uoc_id,
@@ -404,7 +442,7 @@ class PlanComprasRepository {
        JOIN usuario u ON s.usuario_id = u.usuario_id
        LEFT JOIN areas a ON s.area_id = a.area_id
        LEFT JOIN uoc uc ON a.uoc_id = uc.id
-       LEFT JOIN dependencias d ON uc.dependencia_id = d.dependencia_id OR u.dependencia_id = d.dependencia_id
+       LEFT JOIN dependencias d ON d.dependencia_id = COALESCE(uc.dependencia_id, u.dependencia_id)
        LEFT JOIN usuario admin ON s.usuario_autorizante = admin.usuario_id
        WHERE s.id = ?`,
       [id]
@@ -419,7 +457,7 @@ class PlanComprasRepository {
          sr.cantidad, 
          sr.precio_unitario, 
          sr.observacion, 
-         b.trimestre,       
+         COALESCE(NULLIF(sr.trimestre, ''), b.trimestre, '1ER TRIMESTRE') AS trimestre,
          b.descripcion AS bien_descripcion,
          b.inciso,
          b.partida_principal,
@@ -442,7 +480,7 @@ class PlanComprasRepository {
   async findAllSolicitudesAprobadasConDetalle(dependenciaId = null) {
     let querySolicitudes = `
       SELECT 
-        s.id, s.nro_convocatoria, s.observaciones, s.fecha_creacion, s.estado, s.area_id,
+        s.id, LPAD(s.id, 8, '0') AS nro_convocatoria, s.observaciones, s.fecha_creacion, s.estado, s.area_id,
         u.nombre AS usuario_nombre, u.apellido AS usuario_apellido,
         a.nombre AS area_nombre,
         uc.id AS uoc_id,
@@ -453,15 +491,15 @@ class PlanComprasRepository {
       JOIN usuario u ON s.usuario_id = u.usuario_id
       LEFT JOIN areas a ON s.area_id = a.area_id
       LEFT JOIN uoc uc ON a.uoc_id = uc.id
-      LEFT JOIN dependencias d ON uc.dependencia_id = d.dependencia_id OR u.dependencia_id = d.dependencia_id
+      LEFT JOIN dependencias d ON d.dependencia_id = COALESCE(uc.dependencia_id, u.dependencia_id)
       LEFT JOIN usuario admin ON s.usuario_autorizante = admin.usuario_id
       WHERE s.estado = 'APROBADA'
     `;
 
     const queryParams = [];
     if (dependenciaId) {
-      querySolicitudes += ` AND (uc.dependencia_id = ? OR u.dependencia_id = ?) `;
-      queryParams.push(dependenciaId, dependenciaId);
+      querySolicitudes += ` AND COALESCE(uc.dependencia_id, u.dependencia_id) = ? `;
+      queryParams.push(dependenciaId);
     }
 
     querySolicitudes += ` ORDER BY s.id DESC `;
@@ -473,9 +511,14 @@ class PlanComprasRepository {
     for (let sol of solicitudes) {
       const [renglones] = await db.query(
         `SELECT 
-           sr.cantidad, sr.precio_unitario, sr.observacion, 
-           b.trimestre, b.descripcion AS bien_descripcion,
-           b.inciso, b.partida_principal, b.partida_parcial,
+           sr.cantidad, 
+           sr.precio_unitario, 
+           sr.observacion, 
+           COALESCE(NULLIF(sr.trimestre, ''), b.trimestre, '1ER TRIMESTRE') AS trimestre,
+           b.descripcion AS bien_descripcion,
+           b.inciso, 
+           b.partida_principal, 
+           b.partida_parcial,
            r.desc AS rubro_nombre
          FROM solicitud_registros sr
          JOIN bienes b ON sr.bien_id = b.bien_id

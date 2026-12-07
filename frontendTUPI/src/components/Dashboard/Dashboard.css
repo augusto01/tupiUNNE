@@ -398,12 +398,14 @@ html, body {
    ÁREA DE CONTENIDO (CON TRANSICIÓN INTERNA)
    ========================================================================== */
 .dashboard-content-area {
-  padding: 2rem;
+  padding: 2rem 2rem 0 2rem;
   flex-grow: 1;
   position: relative;
   overflow-y: auto;
-  height: calc(100vh - 60px); /* Ajustado a la nueva altura del Navbar */
+  height: calc(100vh - 60px);
   box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
 }
 
 .content-section-fade {
@@ -417,7 +419,7 @@ html, body {
 
 .unne-watermark {
   position: absolute;
-  top: 50%;
+  top: 45%;
   left: 50%;
   transform: translate(-50%, -50%);
   width: 30%;
@@ -430,26 +432,15 @@ html, body {
 .content-wrapper-rel {
   position: relative;
   z-index: 10;
+  flex: 1 0 auto;
+  padding-bottom: 2rem;
 }
 
-.dashboard-cards-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 1.25rem;
-  margin-top: 1.25rem;
-}
-
-.stat-card {
-  background-color: var(--blanco-card);
-  border-radius: 8px;
-  padding: 1.25rem;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.01);
-  transition: var(--transicion-suave);
-}
-
-.stat-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.02);
+.dashboard-footer-wrapper {
+  position: relative;
+  z-index: 10;
+  margin: 0 -2rem;
+  flex-shrink: 0;
 }
 
 /* ==========================================================================

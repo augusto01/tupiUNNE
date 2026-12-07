@@ -217,13 +217,13 @@ const Login = () => {
             de Control <span>TUPI.</span>
           </h2>
           <p className="visual-description-text">
-            Optimización y trazabilidad analítica de expedientes, matrices de correlatos y planificación operativa de compras centralizadas.
+            Sistema de Planificación  operativa de compras centralizadas.
           </p>
         </div>
 
         <div className="visual-footer-metadata">
           <span>Rectorado de la UNNE</span>
-          <span>v2.1.0</span>
+          <span>v1.0 Beta</span>
         </div>
       </section>
 

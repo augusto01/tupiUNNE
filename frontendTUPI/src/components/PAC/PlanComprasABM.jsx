@@ -19,6 +19,7 @@ const PlanComprasABM = ({ solicitudAEditar = null, onCancelarEdicion = null, onG
   const [rubroSeleccionado, setRubroSeleccionado] = useState('TODOS');
   const [areas, setAreas] = useState([]);
   const [areaSeleccionada, setAreaSeleccionada] = useState('');
+  const [areaPorDefectoId, setAreaPorDefectoId] = useState('');
   const [bienesCatalogo, setBienesCatalogo] = useState([]);
 
   // Buscador de Áreas en el Dropdown
@@ -31,12 +32,12 @@ const PlanComprasABM = ({ solicitudAEditar = null, onCancelarEdicion = null, onG
   const [solicitudItems, setSolicitudItems] = useState({});
 
   const [planEstado, setPlanEstado] = useState({ habilitado: true, mensaje: '' });
-  const [nroConvocatoria, setNroConvocatoria] = useState('CDC:2026/01');
+  const [nroConvocatoria, setNroConvocatoria] = useState('000001');
   const [observacionGeneral, setObservacionGeneral] = useState('');
   const [loadingRubros, setLoadingRubros] = useState(true);
   const [loadingAreas, setLoadingAreas] = useState(true);
   const [loadingBienes, setLoadingBienes] = useState(false);
-  
+
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submittingAction, setSubmittingAction] = useState(null);
 
@@ -53,7 +54,7 @@ const PlanComprasABM = ({ solicitudAEditar = null, onCancelarEdicion = null, onG
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Cargar estado del plan, rubros y áreas disponibles por UOC
+  // 1. Cargar estado del plan, rubros y áreas disponibles por UOC / Dependencia
   useEffect(() => {
     const currentToken = token || localStorage.getItem('tupi_token') || localStorage.getItem('token');
     if (!currentToken) return;
@@ -63,56 +64,100 @@ const PlanComprasABM = ({ solicitudAEditar = null, onCancelarEdicion = null, onG
       .then((data) => setPlanEstado(data))
       .catch((err) => console.error('Error estado plan:', err.message));
 
-    // Cargar áreas solicitantes de la UOC / Dependencia del usuario
     setLoadingAreas(true);
-    const usuarioLogueado = user || JSON.parse(localStorage.getItem('tupi_user')) || JSON.parse(localStorage.getItem('usuario')) || {};
+    const usuarioLogueado =
+      user ||
+      JSON.parse(localStorage.getItem('tupi_user')) ||
+      JSON.parse(localStorage.getItem('usuario')) ||
+      {};
     const depId = usuarioLogueado.dependencia_id || '';
+    const uocId = usuarioLogueado.uoc_id || '';
 
-    fetchAuth(`/plan-compras/areas?dependencia_id=${depId}`)
+    const paramsAreas = new URLSearchParams();
+    if (uocId) paramsAreas.append('uoc_id', uocId);
+    if (depId) paramsAreas.append('dependencia_id', depId);
+
+    fetchAuth(`/plan-compras/areas?${paramsAreas.toString()}`)
       .then((res) => res.json())
       .then((data) => {
         if (Array.isArray(data) && data.length > 0) {
           const unicas = [];
           const nombresVistos = new Set();
-          
-          data.forEach(item => {
-            const claveUnica = `${(item.nombre || '').toLowerCase().trim()}_${item.dependencia_id}`;
+
+          data.forEach((item) => {
+            const claveUnica = `${(item.nombre || '').toLowerCase().trim()}_${item.uoc_id ?? item.dependencia_id}`;
             if (!nombresVistos.has(claveUnica)) {
               nombresVistos.add(claveUnica);
               unicas.push(item);
             }
           });
 
+          // Ordenar dejando primero el área por defecto "GENERAL - ..."
+          unicas.sort((a, b) => {
+            const aEsGeneral = (a.nombre || '').toUpperCase().startsWith('GENERAL -');
+            const bEsGeneral = (b.nombre || '').toUpperCase().startsWith('GENERAL -');
+            if (aEsGeneral && !bEsGeneral) return -1;
+            if (!aEsGeneral && bEsGeneral) return 1;
+            return (a.nombre || '').localeCompare(b.nombre || '');
+          });
+
           setAreas(unicas);
-          
-          if (!esModoEdicion && unicas.length > 0) {
-            const areaPorDefecto = unicas.find(a => String(a.dependencia_id) === String(depId)) || unicas[0];
-            setAreaSeleccionada(areaPorDefecto.id ?? areaPorDefecto.area_id);
+
+          const coincideUsuario = (a) =>
+            (uocId && String(a.uoc_id) === String(uocId)) ||
+            (depId && String(a.dependencia_id) === String(depId));
+
+          const esGeneral = (a) =>
+            (a.nombre || '').toUpperCase().startsWith('GENERAL -') ||
+            (a.nombre || '').toUpperCase().startsWith('GENERAL');
+
+          const areaPorDefecto =
+            unicas.find((a) => coincideUsuario(a) && esGeneral(a)) ||
+            unicas.find((a) => esGeneral(a)) ||
+            unicas.find((a) => coincideUsuario(a)) ||
+            unicas[0];
+
+          const defaultId = areaPorDefecto ? (areaPorDefecto.area_id ?? areaPorDefecto.id) : '';
+          setAreaPorDefectoId(defaultId);
+
+          if (!esModoEdicion) {
+            setAreaSeleccionada(defaultId);
+          } else if (!solicitudAEditar?.area_id) {
+            setAreaSeleccionada(defaultId);
           }
         } else {
-          const nombreDependenciaFallback = usuarioLogueado.dependencia || usuarioLogueado.dependencia_nombre || 'Dependencia General';
+          const nombreDependenciaFallback =
+            usuarioLogueado.dependencia || usuarioLogueado.dependencia_nombre || 'Dependencia General';
           const areaVirtualPorDefecto = {
             id: 'default',
             area_id: 'default',
-            nombre: `General - ${nombreDependenciaFallback}`,
+            nombre: `GENERAL - ${nombreDependenciaFallback}`,
             dependencia_id: depId,
             dependencia_nombre: nombreDependenciaFallback
           };
 
           setAreas([areaVirtualPorDefecto]);
-          setAreaSeleccionada('default');
+          setAreaPorDefectoId('default');
+          if (!esModoEdicion || !solicitudAEditar?.area_id) {
+            setAreaSeleccionada('default');
+          }
         }
       })
       .catch((err) => {
         console.error('Error al obtener áreas:', err.message);
+        const nombreDependenciaFallback =
+          usuarioLogueado.dependencia || usuarioLogueado.dependencia_nombre || 'Dependencia';
         const areaVirtualFallback = {
           id: 'default',
           area_id: 'default',
-          nombre: 'Área General de Dependencia',
+          nombre: `GENERAL - ${nombreDependenciaFallback}`,
           dependencia_id: depId
         };
         setAreas([areaVirtualFallback]);
-        setAreaSeleccionada('default');
+        setAreaPorDefectoId('default');
+        if (!esModoEdicion || !solicitudAEditar?.area_id) {
+          setAreaSeleccionada('default');
+        }
       })
       .finally(() => setLoadingAreas(false));
 
@@ -132,14 +177,19 @@ const PlanComprasABM = ({ solicitudAEditar = null, onCancelarEdicion = null, onG
         Swal.fire('Error', 'No se pudieron obtener los rubros.', 'error');
       })
       .finally(() => setLoadingRubros(false));
+  }, [token, user?.dependencia_id, user?.uoc_id]);
 
+  // 2. Inicializar o poblar formulario según modo (Nueva vs Edición)
+  useEffect(() => {
     if (esModoEdicion && solicitudAEditar) {
       setNroConvocatoria(solicitudAEditar.nro_convocatoria || 'CDC:2026/01');
       setObservacionGeneral(solicitudAEditar.observaciones || solicitudAEditar.observacion || '');
       if (solicitudAEditar.area_id) {
         setAreaSeleccionada(solicitudAEditar.area_id);
+      } else if (areaPorDefectoId) {
+        setAreaSeleccionada(areaPorDefectoId);
       }
-      
+
       const itemsMap = {};
       const renglones = solicitudAEditar.renglones || solicitudAEditar.registros || [];
 
@@ -167,8 +217,11 @@ const PlanComprasABM = ({ solicitudAEditar = null, onCancelarEdicion = null, onG
       setNroConvocatoria('000001');
       setObservacionGeneral('');
       setSolicitudItems({});
+      if (areaPorDefectoId) {
+        setAreaSeleccionada(areaPorDefectoId);
+      }
     }
-  }, [token, solicitudAEditar, esModoEdicion, user]);
+  }, [esModoEdicion, solicitudAEditar?.id]);
 
   // Helper para normalizar texto
   const limpiarTexto = (str) => {
@@ -200,7 +253,7 @@ const PlanComprasABM = ({ solicitudAEditar = null, onCancelarEdicion = null, onG
 
   // Objeto del área actualmente seleccionada
   const objetoAreaSeleccionada = useMemo(() => {
-    return areas.find(a => String(a.id ?? a.area_id) === String(areaSeleccionada));
+    return areas.find((a) => String(a.area_id ?? a.id) === String(areaSeleccionada));
   }, [areas, areaSeleccionada]);
 
   // Cargar bienes filtrados por el rubro o TODOS
@@ -209,9 +262,10 @@ const PlanComprasABM = ({ solicitudAEditar = null, onCancelarEdicion = null, onG
     if (!currentToken || !rubroSeleccionado) return;
 
     setLoadingBienes(true);
-    const url = rubroSeleccionado === 'TODOS' 
-      ? '/plan-compras/bienes-por-rubro' 
-      : `/plan-compras/bienes-por-rubro?rubro_id=${encodeURIComponent(rubroSeleccionado)}`;
+    const url =
+      rubroSeleccionado === 'TODOS'
+        ? '/plan-compras/bienes-por-rubro'
+        : `/plan-compras/bienes-por-rubro?rubro_id=${encodeURIComponent(rubroSeleccionado)}`;
 
     fetchAuth(url)
       .then((res) => res.json())
@@ -225,13 +279,13 @@ const PlanComprasABM = ({ solicitudAEditar = null, onCancelarEdicion = null, onG
   const obtenerPrecioBD = (bien) => {
     const precio = bien.precio_unitario ?? bien.precio;
     const num = parseFloat(precio);
-    return (!isNaN(num) && num > 0) ? num : 15000;
+    return !isNaN(num) && num > 0 ? num : 15000;
   };
 
   const obtenerPrecioDolarBD = (bien) => {
     const precioDolar = bien.precio_dolar;
     const num = parseFloat(precioDolar);
-    return (!isNaN(num) && num > 0) ? num : 120.00;
+    return !isNaN(num) && num > 0 ? num : 120.0;
   };
 
   const bienesFiltrados = useMemo(() => {
@@ -338,8 +392,12 @@ const PlanComprasABM = ({ solicitudAEditar = null, onCancelarEdicion = null, onG
 
     Swal.fire({
       title: esModoEdicion
-        ? (esBorrador ? '¿Guardar cambios en Borrador?' : '¿Reenviar Solicitud?')
-        : (esBorrador ? '¿Guardar como Borrador?' : '¿Enviar Solicitud?'),
+        ? esBorrador
+          ? '¿Guardar cambios en Borrador?'
+          : '¿Reenviar Solicitud?'
+        : esBorrador
+        ? '¿Guardar como Borrador?'
+        : '¿Enviar Solicitud?',
       text: esBorrador
         ? 'La solicitud mantendrá los cambios actualizados.'
         : 'Se registrará la solicitud y se enviará a evaluación presupuestaria.',
@@ -347,7 +405,7 @@ const PlanComprasABM = ({ solicitudAEditar = null, onCancelarEdicion = null, onG
       showCancelButton: true,
       confirmButtonColor: '#0284c7',
       cancelButtonColor: '#64748b',
-      confirmButtonText: esBorrador ? 'Sí, guardar' : (esModoEdicion ? 'Sí, reenviar' : 'Sí, enviar solicitud'),
+      confirmButtonText: esBorrador ? 'Sí, guardar' : esModoEdicion ? 'Sí, reenviar' : 'Sí, enviar solicitud',
       cancelButtonText: 'Cancelar'
     }).then((result) => {
       if (result.isConfirmed) {
@@ -372,7 +430,10 @@ const PlanComprasABM = ({ solicitudAEditar = null, onCancelarEdicion = null, onG
       observacion: i.observacion ? i.observacion.trim() : ''
     }));
 
-    const areaIdFinal = (!areaSeleccionada || areaSeleccionada === 'default' || isNaN(areaSeleccionada)) ? null : parseInt(areaSeleccionada, 10);
+    const areaIdFinal =
+      !areaSeleccionada || areaSeleccionada === 'default' || isNaN(areaSeleccionada)
+        ? null
+        : parseInt(areaSeleccionada, 10);
 
     const payload = {
       nro_convocatoria: nroConvocatoria.trim() || 'CDC:2026/01',
@@ -384,7 +445,7 @@ const PlanComprasABM = ({ solicitudAEditar = null, onCancelarEdicion = null, onG
     };
 
     try {
-      const url = esModoEdicion 
+      const url = esModoEdicion
         ? `/plan-compras/solicitudes/${solicitudAEditar.id}`
         : '/plan-compras/solicitudes';
 
@@ -401,9 +462,12 @@ const PlanComprasABM = ({ solicitudAEditar = null, onCancelarEdicion = null, onG
         Swal.fire({
           icon: 'success',
           title: esModoEdicion ? '¡Solicitud Actualizada!' : '¡Nueva Solicitud Creada!',
-          text: nuevoEstado === 'BORRADOR'
-            ? 'Borrador guardado correctamente.'
-            : (esModoEdicion ? 'La solicitud fue reenviada a revisión.' : 'Su solicitud fue enviada exitosamente.'),
+          text:
+            nuevoEstado === 'BORRADOR'
+              ? 'Borrador guardado correctamente.'
+              : esModoEdicion
+              ? 'La solicitud fue reenviada a revisión.'
+              : 'Su solicitud fue enviada exitosamente.',
           confirmButtonColor: '#0284c7'
         });
 
@@ -412,6 +476,8 @@ const PlanComprasABM = ({ solicitudAEditar = null, onCancelarEdicion = null, onG
         } else {
           setSolicitudItems({});
           setObservacionGeneral('');
+          setNroConvocatoria('000001');
+          if (areaPorDefectoId) setAreaSeleccionada(areaPorDefectoId);
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }
       } else {
@@ -465,8 +531,8 @@ const PlanComprasABM = ({ solicitudAEditar = null, onCancelarEdicion = null, onG
             {esModoEdicion ? `Edición de Solicitud #${solicitudAEditar.id}` : 'Nueva Solicitud de Compra'}
           </h1>
           <p className="abm-subtitle">
-            {esModoEdicion 
-              ? 'Agregue, quite o modifique la cantidad y observaciones de los bienes requeridos.' 
+            {esModoEdicion
+              ? 'Agregue, quite o modifique la cantidad y observaciones de los bienes requeridos.'
               : 'Seleccione del catálogo los bienes y cantidades requeridas para su dependencia'}
           </p>
         </div>
@@ -477,7 +543,7 @@ const PlanComprasABM = ({ solicitudAEditar = null, onCancelarEdicion = null, onG
         <div className="card-header">
           <h2 className="card-title">1. Datos Generales de la Solicitud</h2>
         </div>
-        
+
         <div className="card-body-padding">
           <div className="abm-form grid-datos-generales">
             <div className="form-group mb-0">
@@ -494,7 +560,7 @@ const PlanComprasABM = ({ solicitudAEditar = null, onCancelarEdicion = null, onG
 
             <div className="form-group mb-0 form-group-dropdown-wrapper" ref={dropdownAreaRef}>
               <label className="d-flex align-items-center gap-1">
-                <Building2 size={15} /> Área / Unidad Origen (*)
+                <Building2 size={15} /> Área / Unidad Solicitante (*)
               </label>
               {loadingAreas ? (
                 <p className="text-muted small mt-2">Cargando áreas...</p>
@@ -507,11 +573,18 @@ const PlanComprasABM = ({ solicitudAEditar = null, onCancelarEdicion = null, onG
                     onClick={() => setIsAreaDropdownOpen(!isAreaDropdownOpen)}
                   >
                     <span className="text-truncate">
-                      {objetoAreaSeleccionada 
-                        ? `${objetoAreaSeleccionada.nombre} ${objetoAreaSeleccionada.dependencia_nombre ? `(${objetoAreaSeleccionada.dependencia_nombre})` : ''}`
+                      {objetoAreaSeleccionada
+                        ? `${objetoAreaSeleccionada.nombre} ${
+                            objetoAreaSeleccionada.dependencia_nombre
+                              ? `(${objetoAreaSeleccionada.dependencia_nombre})`
+                              : ''
+                          }`
                         : '-- Seleccionar Área --'}
                     </span>
-                    <ChevronDown size={16} className={`ms-2 flex-shrink-0 transition-transform ${isAreaDropdownOpen ? 'rotate-180' : ''}`} />
+                    <ChevronDown
+                      size={16}
+                      className={`ms-2 flex-shrink-0 transition-transform ${isAreaDropdownOpen ? 'rotate-180' : ''}`}
+                    />
                   </button>
 
                   {isAreaDropdownOpen && (
@@ -530,12 +603,10 @@ const PlanComprasABM = ({ solicitudAEditar = null, onCancelarEdicion = null, onG
 
                       <div className="searchable-options-list">
                         {areasFiltradasBuscador.length === 0 ? (
-                          <div className="searchable-no-results">
-                            No se encontraron áreas coincidentes.
-                          </div>
+                          <div className="searchable-no-results">No se encontraron áreas coincidentes.</div>
                         ) : (
                           areasFiltradasBuscador.map((a) => {
-                            const idA = a.id ?? a.area_id;
+                            const idA = a.area_id ?? a.id;
                             const esSeleccionado = String(areaSeleccionada) === String(idA);
 
                             return (
@@ -648,7 +719,9 @@ const PlanComprasABM = ({ solicitudAEditar = null, onCancelarEdicion = null, onG
               onChange={(e) => setFiltroInciso(e.target.value)}
             >
               {incisosDisponibles.map((inc, idx) => (
-                <option key={idx} value={inc}>{inc}</option>
+                <option key={idx} value={inc}>
+                  {inc}
+                </option>
               ))}
             </select>
           </div>
@@ -658,20 +731,38 @@ const PlanComprasABM = ({ solicitudAEditar = null, onCancelarEdicion = null, onG
           <table className="abm-table">
             <thead>
               <tr>
-                <th className="text-center" style={{ width: '60px' }}>Elegir</th>
+                <th className="text-center" style={{ width: '60px' }}>
+                  Elegir
+                </th>
                 <th>Descripción del Bien</th>
                 <th style={{ width: '160px' }}>Clasificación Presupuestaria</th>
-                <th className="text-center" style={{ width: '120px' }}>Trimestre Base</th>
-                <th className="text-right" style={{ width: '130px' }}>Precio Base ($)</th>
-                <th className="text-right" style={{ width: '130px' }}>Precio Dólar (US$)</th>
-                <th className="text-center" style={{ width: '90px' }}>Estado</th>
+                <th className="text-center" style={{ width: '120px' }}>
+                  Trimestre Base
+                </th>
+                <th className="text-right" style={{ width: '130px' }}>
+                  Precio Base ($)
+                </th>
+                <th className="text-right" style={{ width: '130px' }}>
+                  Precio Dólar (US$)
+                </th>
+                <th className="text-center" style={{ width: '90px' }}>
+                  Estado
+                </th>
               </tr>
             </thead>
             <tbody>
               {loadingBienes ? (
-                <tr><td colSpan="7" className="text-center py-4">Cargando catálogo...</td></tr>
+                <tr>
+                  <td colSpan="7" className="text-center py-4">
+                    Cargando catálogo...
+                  </td>
+                </tr>
               ) : bienesFiltrados.length === 0 ? (
-                <tr><td colSpan="7" className="text-center py-4 text-muted">No se encontraron bienes.</td></tr>
+                <tr>
+                  <td colSpan="7" className="text-center py-4 text-muted">
+                    No se encontraron bienes.
+                  </td>
+                </tr>
               ) : (
                 bienesFiltrados.map((bien) => {
                   const idBien = parseInt(bien.bien_id ?? bien.id, 10);
@@ -690,12 +781,16 @@ const PlanComprasABM = ({ solicitudAEditar = null, onCancelarEdicion = null, onG
                           onChange={() => handleToggleProducto(bien)}
                         />
                       </td>
-                      <td><strong>{bien.descripcion}</strong></td>
-                      <td><small className="text-gray">{bien.inciso} | {bien.partida_principal}</small></td>
+                      <td>
+                        <strong>{bien.descripcion}</strong>
+                      </td>
+                      <td>
+                        <small className="text-gray">
+                          {bien.inciso} | {bien.partida_principal}
+                        </small>
+                      </td>
                       <td className="text-center">
-                        <span className="badge-trimestre">
-                          {bien.trimestre || '1ER TRIMESTRE'}
-                        </span>
+                        <span className="badge-trimestre">{bien.trimestre || '1ER TRIMESTRE'}</span>
                       </td>
                       <td className="text-right font-bold">
                         ${precioMuestra.toLocaleString('es-AR', { minimumFractionDigits: 2 })}
@@ -732,10 +827,16 @@ const PlanComprasABM = ({ solicitudAEditar = null, onCancelarEdicion = null, onG
             <thead>
               <tr>
                 <th>Bien Seleccionado</th>
-                <th className="text-center" style={{ width: '90px' }}>Cantidad</th>
+                <th className="text-center" style={{ width: '90px' }}>
+                  Cantidad
+                </th>
                 <th style={{ width: '170px' }}>Trimestre Estimado</th>
-                <th className="text-right" style={{ width: '140px' }}>Precio Unit ($)</th>
-                <th className="text-right" style={{ width: '140px' }}>Subtotal ($)</th>
+                <th className="text-right" style={{ width: '140px' }}>
+                  Precio Unit ($)
+                </th>
+                <th className="text-right" style={{ width: '140px' }}>
+                  Subtotal ($)
+                </th>
                 <th style={{ width: '280px' }}>Observación</th>
                 <th className="text-center" style={{ width: '50px' }}></th>
               </tr>
@@ -753,7 +854,9 @@ const PlanComprasABM = ({ solicitudAEditar = null, onCancelarEdicion = null, onG
                     <td>
                       <strong>{item.descripcion}</strong>
                       <br />
-                      <small className="text-gray">{item.inciso} | {item.partida_principal}</small>
+                      <small className="text-gray">
+                        {item.inciso} | {item.partida_principal}
+                      </small>
                     </td>
                     <td className="text-center">
                       <input
@@ -821,7 +924,9 @@ const PlanComprasABM = ({ solicitudAEditar = null, onCancelarEdicion = null, onG
 
         <div className="solicitud-summary-bar">
           <div className="summary-info">
-            <div><span className="text-muted">Total de ítems:</span> <strong>{listaSolicitud.length}</strong></div>
+            <div>
+              <span className="text-muted">Total de ítems:</span> <strong>{listaSolicitud.length}</strong>
+            </div>
             <div>
               <span>Monto Total Estimado:</span>
               <span className="total-amount">${totalGeneral.toLocaleString('es-AR', { minimumFractionDigits: 2 })}</span>

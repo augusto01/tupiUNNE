@@ -70,11 +70,39 @@ const Pendientes = () => {
   }, [token]);
 
   /**
-   * Pregunta si se desea generar en versión Final o Borrador (con marca de agua).
-   * Si el usuario hace clic afuera, toca ESC o pulsa Cancelar, retorna null y NO descarga nada.
+   * Si la solicitud está PENDIENTE (soloBorrador = true), oculta la opción "Final"
+   * y permite descargar únicamente en versión "Borrador".
    */
-  const solicitarVersionReporte = async (titulo, sugerenciaBorrador = false) => {
-    const defaultVersion = sugerenciaBorrador ? 'borrador' : 'final';
+  const solicitarVersionReporte = async (titulo, soloBorrador = false) => {
+    if (soloBorrador) {
+      const result = await Swal.fire({
+        title: titulo,
+        html: `
+          <p style="font-size: 0.92rem; color: #475569; margin-bottom: 12px;">
+            Esta solicitud aún se encuentra <strong>PENDIENTE</strong> de aprobación, por lo que solo puede descargarse en versión borrador:
+          </p>
+          <div style="display: flex; flex-direction: column; gap: 10px; text-align: left; max-width: 340px; margin: 0 auto;">
+            <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; padding: 8px 10px; border: 1px solid #fca5a5; border-radius: 6px; background: #fef2f2;">
+              <input type="radio" name="swal-version-reporte" value="borrador" checked />
+              <span><strong style="color: #b91c1c;">Borrador</strong> — Incluye marca de agua "BORRADOR"</span>
+            </label>
+          </div>
+        `,
+        icon: 'info',
+        showCancelButton: true,
+        allowOutsideClick: true,
+        confirmButtonText: 'Descargar Borrador',
+        cancelButtonText: 'Cancelar',
+        confirmButtonColor: '#0284c7',
+        cancelButtonColor: '#64748b'
+      });
+
+      if (!result.isConfirmed) {
+        return null;
+      }
+
+      return true;
+    }
 
     const result = await Swal.fire({
       title: titulo,
@@ -84,11 +112,11 @@ const Pendientes = () => {
         </p>
         <div style="display: flex; flex-direction: column; gap: 10px; text-align: left; max-width: 340px; margin: 0 auto;">
           <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 6px;">
-            <input type="radio" name="swal-version-reporte" value="final" ${defaultVersion === 'final' ? 'checked' : ''} />
+            <input type="radio" name="swal-version-reporte" value="final" checked />
             <span><strong>Final</strong> — Versión oficial sin marca de agua</span>
           </label>
           <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; padding: 8px 10px; border: 1px solid #fca5a5; border-radius: 6px; background: #fef2f2;">
-            <input type="radio" name="swal-version-reporte" value="borrador" ${defaultVersion === 'borrador' ? 'checked' : ''} />
+            <input type="radio" name="swal-version-reporte" value="borrador" />
             <span><strong style="color: #b91c1c;">Borrador</strong> — Incluye marca de agua "BORRADOR"</span>
           </label>
         </div>
@@ -102,7 +130,7 @@ const Pendientes = () => {
       cancelButtonColor: '#64748b',
       preConfirm: () => {
         const checked = document.querySelector('input[name="swal-version-reporte"]:checked');
-        return checked ? checked.value === 'borrador' : sugerenciaBorrador;
+        return checked ? checked.value === 'borrador' : false;
       }
     });
 
@@ -118,7 +146,12 @@ const Pendientes = () => {
    */
   const descargarBlobDesdeRespuesta = async (response, nombreSinExtension, extension, esBorrador) => {
     if (!response.ok) {
-      throw new Error('Error al generar el archivo.');
+      let msg = 'Error al generar el archivo.';
+      try {
+        const errData = await response.json();
+        if (errData?.error) msg = errData.error;
+      } catch (_) {}
+      throw new Error(msg);
     }
     const blob = await response.blob();
     const downloadUrl = window.URL.createObjectURL(blob);
@@ -192,11 +225,11 @@ const Pendientes = () => {
     const solObj =
       typeof solicitud === 'object' ? solicitud : solicitudes.find((s) => s.id === solicitud);
     const solicitudId = solObj?.id || solicitud;
-    const sugiereBorrador = solObj?.estado !== 'APROBADA';
+    const soloBorrador = solObj?.estado !== 'APROBADA';
 
     const esBorrador = await solicitarVersionReporte(
       `Descargar PDF — Solicitud #${solicitudId}`,
-      sugiereBorrador
+      soloBorrador
     );
     if (esBorrador === null) return;
 
@@ -206,7 +239,7 @@ const Pendientes = () => {
       const prefijo = esBorrador ? 'Solicitud' : 'Solicitud_Autorizada';
       await descargarBlobDesdeRespuesta(res, `${prefijo}_${solicitudId}`, 'pdf', esBorrador);
     } catch (err) {
-      Swal.fire('Error', 'Error al descargar el archivo PDF.', 'error');
+      Swal.fire('Error', err.message || 'Error al descargar el archivo PDF.', 'error');
     }
   };
 
@@ -214,11 +247,11 @@ const Pendientes = () => {
     const solObj =
       typeof solicitud === 'object' ? solicitud : solicitudes.find((s) => s.id === solicitud);
     const solicitudId = solObj?.id || solicitud;
-    const sugiereBorrador = solObj?.estado !== 'APROBADA';
+    const soloBorrador = solObj?.estado !== 'APROBADA';
 
     const esBorrador = await solicitarVersionReporte(
       `Descargar Excel — Solicitud #${solicitudId}`,
-      sugiereBorrador
+      soloBorrador
     );
     if (esBorrador === null) return;
 
@@ -227,7 +260,7 @@ const Pendientes = () => {
       const res = await fetchAuth(`/plan-compras/solicitudes/${solicitudId}/excel${query}`);
       await descargarBlobDesdeRespuesta(res, `Solicitud_${solicitudId}`, 'xlsx', esBorrador);
     } catch (err) {
-      Swal.fire('Error', 'Error al descargar la planilla de Excel.', 'error');
+      Swal.fire('Error', err.message || 'Error al descargar la planilla de Excel.', 'error');
     }
   };
 
@@ -287,7 +320,6 @@ const Pendientes = () => {
         }
       });
 
-      // Si cerró con Cancelar, ESC o clic afuera, NO genera nada
       if (!result.isConfirmed || !result.value) {
         return;
       }
@@ -327,7 +359,7 @@ const Pendientes = () => {
       });
     } catch (err) {
       console.error('Error al exportar UOC:', err);
-      Swal.fire('Error', 'No se pudo generar el reporte consolidado de la UOC.', 'error');
+      Swal.fire('Error', err.message || 'No se pudo generar el reporte consolidado de la UOC.', 'error');
     }
   };
 
@@ -365,7 +397,6 @@ const Pendientes = () => {
       }
     });
 
-    // Si cerró con Cancelar, ESC o clic afuera, NO genera el reporte
     if (!result.isConfirmed) {
       return;
     }
@@ -402,7 +433,7 @@ const Pendientes = () => {
       });
     } catch (err) {
       console.error('Error al exportar Universidad:', err);
-      Swal.fire('Error', 'Ocurrió un error al generar el consolidado de la universidad.', 'error');
+      Swal.fire('Error', err.message || 'Ocurrió un error al generar el consolidado de la universidad.', 'error');
     }
   };
 
@@ -620,7 +651,7 @@ const Pendientes = () => {
                           <FileSpreadsheet size={12} className="inline-icon" /> Convocatoria
                         </span>
                         <span className="solicitud-meta-value">
-                          {sol.nro_convocatoria || 'CDC:2026/01'}
+                          {sol.nro_convocatoria || String(sol.id).padStart(8, '0')}                         
                         </span>
                       </div>
 
@@ -646,20 +677,22 @@ const Pendientes = () => {
                         </div>
                       )}
 
-                      {(sol.admin_nombre || sol.usuario_autorizante) && (
-                        <div className="solicitud-meta-item">
-                          <span className="solicitud-meta-label">
-                            <ShieldCheck size={12} className="inline-icon" /> Evaluado por
-                          </span>
-                          <span className="solicitud-meta-value">
-                            <span className="autorizante-tag">
-                              {sol.admin_nombre
-                                ? `${sol.admin_nombre} ${sol.admin_apellido}`
-                                : `Admin ID: ${sol.usuario_autorizante}`}
+                      {(sol.estado === 'APROBADA' || sol.estado === 'RECHAZADA') &&
+                        (sol.admin_nombre || sol.usuario_autorizante) && (
+                          <div className="solicitud-meta-item">
+                            <span className="solicitud-meta-label">
+                              <ShieldCheck size={12} className="inline-icon" />{' '}
+                              {sol.estado === 'APROBADA' ? 'Autorizado por' : 'Rechazado por'}
                             </span>
-                          </span>
-                        </div>
-                      )}
+                            <span className="solicitud-meta-value">
+                              <span className="autorizante-tag">
+                                {sol.admin_nombre
+                                  ? `${sol.admin_nombre} ${sol.admin_apellido}`
+                                  : `Admin ID: ${sol.usuario_autorizante}`}
+                              </span>
+                            </span>
+                          </div>
+                        )}
                     </div>
                   </div>
 
@@ -678,7 +711,11 @@ const Pendientes = () => {
                           type="button"
                           className="btn-tupi btn-tupi-pdf btn-sm-tupi"
                           onClick={() => handleDescargarPDF(sol)}
-                          title="Descargar comprobante en PDF (Final o Borrador)"
+                          title={
+                            sol.estado === 'APROBADA'
+                              ? 'Descargar comprobante en PDF (Final o Borrador)'
+                              : 'Descargar comprobante en PDF (Borrador)'
+                          }
                         >
                           <FileText size={13} />
                           <span>PDF</span>
@@ -688,7 +725,11 @@ const Pendientes = () => {
                           type="button"
                           className="btn-tupi btn-tupi-excel btn-sm-tupi"
                           onClick={() => handleDescargarExcel(sol)}
-                          title="Descargar comprobante en Excel (Final o Borrador)"
+                          title={
+                            sol.estado === 'APROBADA'
+                              ? 'Descargar comprobante en Excel (Final o Borrador)'
+                              : 'Descargar comprobante en Excel (Borrador)'
+                          }
                         >
                           <FileSpreadsheet size={13} />
                           <span>Excel</span>
