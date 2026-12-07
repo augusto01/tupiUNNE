@@ -611,7 +611,7 @@ const Pendientes = () => {
                   <div className="solicitud-header-info">
                     <div className="d-flex justify-content-between align-items-center mb-3">
                       <strong style={{ fontSize: '1.05rem', color: '#0f172a' }}>
-                        Solicitud #{sol.id}
+                        Requerimiento #{sol.id}
                       </strong>
                       <span className={`badge-estado ${sol.estado.toLowerCase()}`}>
                         {sol.estado}
@@ -630,7 +630,7 @@ const Pendientes = () => {
 
                       <div className="solicitud-meta-item">
                         <span className="solicitud-meta-label">
-                          <Layers size={12} className="inline-icon" /> Área Origen
+                          <Layers size={12} className="inline-icon" /> UOC
                         </span>
                         <span className="solicitud-meta-value">
                           {sol.area_nombre || 'General'}
@@ -639,7 +639,7 @@ const Pendientes = () => {
 
                       <div className="solicitud-meta-item">
                         <span className="solicitud-meta-label">
-                          <Building2 size={12} className="inline-icon" /> Dependencia / UOC
+                          <Building2 size={12} className="inline-icon" /> Dependencia 
                         </span>
                         <span className="solicitud-meta-value">
                           {sol.dependencia_nombre || 'Rectorado UNNE'}
@@ -648,7 +648,7 @@ const Pendientes = () => {
 
                       <div className="solicitud-meta-item">
                         <span className="solicitud-meta-label">
-                          <FileSpreadsheet size={12} className="inline-icon" /> Convocatoria
+                          <FileSpreadsheet size={12} className="inline-icon" /> CODIGO REQUERIMIENTO
                         </span>
                         <span className="solicitud-meta-value">
                           {sol.nro_convocatoria || String(sol.id).padStart(8, '0')}                         

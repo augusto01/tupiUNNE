@@ -288,7 +288,7 @@ const Historial = () => {
                   <div className="solicitud-header-info">
                     <div className="d-flex justify-content-between align-items-center mb-3">
                       <strong style={{ fontSize: '1.05rem', color: '#0f172a' }}>
-                        Solicitud #{sol.id}
+                        Requerimiento #{sol.id}
                       </strong>
                       {renderEstadoBadge(sol.estado)}
                     </div>
@@ -305,7 +305,7 @@ const Historial = () => {
 
                       <div className="solicitud-meta-item">
                         <span className="solicitud-meta-label">
-                          <Layers size={12} className="inline-icon" /> Área Origen
+                          <Layers size={12} className="inline-icon" /> UOC 
                         </span>
                         <span className="solicitud-meta-value">
                           {sol.area_nombre || 'General'}
