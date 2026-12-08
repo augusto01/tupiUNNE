@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import { Eye, EyeOff, User, Lock, Loader2, AlertCircle } from 'lucide-react';
 import axios from 'axios';
 import { useAuth } from '../../context/AuthContext';
@@ -172,9 +172,9 @@ const Login = () => {
             </div>
 
             <div className="meta-options-row">
-              <a href="#" className="link-forgot-password-modern">
+              <Link to="/olvido-credenciales" className="link-forgot-password-modern">
                 ¿Olvidó sus credenciales?
-              </a>
+              </Link>
             </div>
 
             <button
@@ -217,7 +217,7 @@ const Login = () => {
             de Control <span>TUPI.</span>
           </h2>
           <p className="visual-description-text">
-            Sistema de Planificación  operativa de compras centralizadas.
+            Sistema de Planificación operativa de compras centralizadas.
           </p>
         </div>
 

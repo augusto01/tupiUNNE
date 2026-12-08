@@ -6,6 +6,7 @@ import Dashboard from './components/Dashboard/Dashboard';
 import PlanComprasABM from './components/PAC/PlanComprasABM';
 import ActivarCuenta from './pages/ActivarCuenta';
 import RutaProtegida from './components/RutaProtegida';
+import OlvidoCredenciales from './components/Login/olvidoCredenciales';
 
 function App() {
   return (
@@ -14,6 +15,7 @@ function App() {
         <Routes>
           {/* Rutas Públicas */}
           <Route path="/" element={<Login />} />
+          <Route path="/olvido-credenciales" element={<OlvidoCredenciales />} />
           <Route path="/activar-cuenta" element={<ActivarCuenta />} />
 
           {/* Ruta Protegida: Dashboard (Maneja internamente la pantalla principal y los módulos) */}
